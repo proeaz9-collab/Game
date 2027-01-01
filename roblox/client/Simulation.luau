@@ -15,6 +15,7 @@ for i,k in ipairs(S.places) do
  local p=D.PLACES[k]
  S.locations[k]=V(p.e*.23,0,-p.n*.23)
 end
+local assignments={1,1,2,2,3,4}
 local pads={{-575,-560,40},{-430,-705,20},{-190,-770,340},{70,-700,320},{-50,-520,322},{30,-590,306}}
 function S:note(msg)
  self.msg=msg
@@ -41,10 +42,10 @@ function S.new(m,d)
  for _,k in ipairs(S.places) do self.hp[k]=100 end
  for i,p in ipairs(pads) do
   local a=m.park and m.park["l"..i] or p
-  self.cars[i]={pos=V(a[1]*.23,0,-a[2]*.23),az=a[3],ready=a[4]~=0,speed=0,heavy=i>4}
+  self.cars[i]={type=assignments[i],loaded=math.min(i>4 and 1 or 4,math.max(0,(m.ammo[S.keys[assignments[i]]] or 0)-(i<=4 and i%2==0 and 4 or 0))),next=0,pos=V(a[1]*.23,0,-a[2]*.23),az=a[3],ready=a[4]~=0,speed=0,heavy=i>4}
  end
  for _,p in ipairs(m.sites or {}) do
-  local x={site=true,k=p.k,name=p.name,pos=polar(p.az,1900+p.r*6)+V(0,3,0),age=0}
+  local x={hp=m.drive and 1 or 2,site=true,k=p.k,name=p.name,pos=polar(p.az,1900+p.r*6)+V(0,3,0),age=0}
   self.sites[p.k]=x
   table.insert(self.targets,x)
  end
@@ -58,7 +59,18 @@ function S.new(m,d)
  return self
 end
 function S:select(x)
- if x~=self.target then self.target=x self.lock=0 self.tracking=false end
+ if x~=self.target then
+  self.target=x self.lock=x and x.q or 0 self.tracking=x and x.locked or false
+ end
+end
+function S:toggle()
+ local x=self.target
+ if not x then return end
+ local n=0
+ for _,v in ipairs(self.targets) do if v.locked then n+=1 end end
+ if not x.locked and n>=6 then self:note("Зайнято всі 6 каналів") return end
+ x.locked=not x.locked
+ self.tracking=x.locked
 end
 function S:next()
  local n=#self.targets
@@ -88,12 +100,27 @@ function S:fire(i,manualCar)
  if self.cool>0 then self:note("Підготовка до пуску") return end
  if (self.ammo[key] or 0)<=0 then self:note("Боєкомплект вичерпано") return end
  local car=self.cars[self.car]
- if not manualCar and (not car.ready or car.heavy~=(i>2)) then
-  for _,v in ipairs(self.cars) do if v.ready and v.heavy==(i>2) then car=v break end end
+ if not x.site and (not x.locked or (x.q or 0)<.25) then
+  self:note("Спершу супровід 25%  •  C / △") return
  end
- if not car.ready or car.heavy~=(i>2) then self:note("Потрібна розгорнута машина відповідного типу") return end
+ local function available(c)
+  return c.ready and c.type==i and c.loaded>0 and c.next<=self.t
+ end
+ if not manualCar then
+  for _,v in ipairs(self.cars) do
+   if available(v) and (not available(car) or v.loaded>car.loaded) then car=v end
+  end
+ end
+ if not available(car) then self:note("Перевірте тип машини, розгортання та заряд") return end
+ car.loaded-=1 car.next=self.t+1.6
+ if car.loaded==0 then car.reload=self.t+(car.heavy and D.RELOAD2 or D.RELOAD) end
  local p=car.pos+V(0,9,0)
  local s={target=x,pos=p,start=p,age=0,duration=math.clamp((x.pos-p).Magnitude/365,1.5,9),chance=math.min(1,(w.base or w.hit)*self.d.hit*(self.lock>=1 and 1.12 or .84)),key=key}
+ if not x.site then
+  local fit=x.low and (i==2 and 1 or .8) or (i==1 and 1 or .62)
+  local mod=({kometa=.97,gadyuka=.90,blysk=.84,stryzh=.97,shershen=.96,blip=1})[x.k]
+  s.chance=math.min(.97,w.base*fit*mod*self.d.hit*(.22+.78*x.q))
+ else s.chance=math.min(.98,w.hit*self.d.hit) end
  if self.m.tutorial or self.m.drive then s.chance=1 end
  table.insert(self.shots,s)
  self.ammo[key]-=1
@@ -108,8 +135,9 @@ function S:spawn(q)
  if origin and origin.dead then return end
  local low=a.speed~=nil
  local start=origin and origin.pos or polar(w.az,1250+math.sqrt(w.r)*100)
- local duration=w.T or w.r*1000/(a.speed or 370)
- local x={k=w.k,name=a.name,to=w.to,age=0,start=start+V(q.offset,0,0),finish=S.locations[w.to],duration=math.clamp(duration*.32,22,75),low=low,pos=start,blips=w.blips}
+ local dest=D.PLACES[w.to]
+ local duration=w.T or ((polar(w.az,w.r*1000)-V(dest.e,0,-dest.n)).Magnitude*1.02/(a.speed or 370))
+ local x={k=w.k,name=a.name,to=w.to,age=0,start=start+V(q.offset,0,0),finish=S.locations[w.to],duration=duration,low=low,pos=start,drop=w.blips}
  table.insert(self.targets,x)
  if not self.target or (self.target.site and #self.shots==0 and self.m.goal~="sites") then self:select(x) end
 end
@@ -121,6 +149,19 @@ function S:step(dt,gas,turn)
  dt*=self.d.pace
  self.t+=dt
  self.cool=math.max(0,self.cool-dt)
+ self.sweep=(self.t*125)%360
+ self.jam=false
+ for _,period in ipairs(self.m.jam or {}) do
+  if self.t>period[1] and self.t<period[2] then self.jam=period end
+ end
+ for _,v in ipairs(self.cars) do
+  if v.loaded==0 and (not v.reload or self.t>=v.reload) then
+   local available=self.ammo[S.keys[v.type]] or 0
+   for _,other in ipairs(self.cars) do if other.type==v.type then available-=other.loaded end end
+   v.loaded=math.clamp(available,0,v.heavy and 1 or 4)
+   v.reload=nil
+  end
+ end
  local c=self.cars[self.car]
  if not c.ready then
   c.speed+=(gas*46-c.speed)*math.min(1,dt*3)
@@ -147,11 +188,19 @@ function S:step(dt,gas,turn)
    x.age+=dt
    local f=math.min(1,x.age/x.duration)
    local arc=math.sin(f*math.pi)
-   local h=x.low and (1-f)*48+arc*26 or arc*(x.k=="blysk" and 380 or 660)
+   local h=x.low and (1-f)*48+arc*26 or 4*f*(1-f)*(1+.12*math.sin(2*math.pi*f))*(x.k=="blysk" and 380 or 660)
+   if x.drop and f>.5 then
+    for j=1,x.drop do
+     table.insert(self.targets,{k="blip",name="Гадюка",start=x.start+polar(j*123,350),finish=x.finish,to=x.to,age=x.age,duration=x.duration,pos=x.pos})
+    end
+    x.drop=nil
+   end
    local sway=x.k=="gadyuka" and math.sin(f*32)*arc*95 or 0
    x.pos=x.start:Lerp(x.finish,f)+V(sway,h,0)
-   if f>=1 then
-    self.hp[x.to]=math.max(0,self.hp[x.to]-D.KINDS[x.k].damage)
+   if x.k=="blip" and f>.87 then x.dead=true
+   elseif f>=1 then
+    self.score-=math.round(D.KINDS[x.k].points*.6)
+    self.hp[x.to]=math.max(0,self.hp[x.to]-D.KINDS[x.k].damage*(x.to=="battery" and 1.2 or 1))
     self.hits+=1
     x.dead=true
     self:blast(x.pos)
@@ -168,11 +217,23 @@ function S:step(dt,gas,turn)
   if f>=1 or x.dead then
    if not x.dead then
     if math.random()<=s.chance then
-     x.dead=true
-     self.kills+=1
-     self.score+=x.site and 450 or D.KINDS[x.k].points
+     if x.site then
+      x.hp-=1
+      x.dead=x.hp<=0
+      self.score+=x.dead and 700 or 300
+      for j=#self.queueList,1,-1 do
+       local q=self.queueList[j]
+       if q.w.from==x.k then
+        if x.dead then table.remove(self.queueList,j) self.score+=60 else q.t+=30 end
+       end
+      end
+     else
+      x.dead=true
+      self.score+=math.round(D.KINDS[x.k].points*(2-x.age/x.duration))
+     end
+     if x.dead and x.k~="blip" then self.kills+=1 end
      self:blast(x.pos)
-     self:note("Знищено • "..x.name)
+     self:note(x.dead and ("Знищено • "..x.name) or "Платформу пошкоджено • пуски відкладено на 30 с")
      if self.lesson==2 and not x.site then self.lesson=3 self.weapon=3 end
     else self:note("Промах • повторіть пуск") end
    end
@@ -192,27 +253,54 @@ function S:step(dt,gas,turn)
   end
   self:select(pick)
  end
- if self.target and self.tracking then
-  self.lock=math.min(1,self.lock+dt/((self.target.site and 2 or D.KINDS[self.target.k].lockT)*self.d.lock))
- end
- if self.auto and self.cool==0 then
-  for _,x in ipairs(self.targets) do
-   local busy=false
-   for _,s in ipairs(self.shots) do if s.target==x then busy=true end end
-   local i=x.site and 4 or (x.low and 2 or 1)
-   if (self.ammo[S.keys[i]] or 0)==0 then i=i%2==0 and i-1 or i+1 end
-   if not busy and not (self.lesson and self.lesson<3 and x.site) and (self.ammo[S.keys[i]] or 0)>0 then self:select(x) self:fire(i) break end
+ local channels=0
+ for _,x in ipairs(self.targets) do if x.locked then channels+=1 end end
+ for _,x in ipairs(self.targets) do
+  if not x.site then
+   if self.auto and not x.locked and channels<6 and x.k~="blip" then x.locked=true channels+=1 end
+   local optical=self.optical and x==self.target
+   local jam=self.jam and math.abs((math.deg(math.atan2(x.pos.X,-x.pos.Z))-self.jam[3]+180)%360-180)<self.jam[4]
+   local rate=(optical and 1.7 or jam and .22 or 1)/(D.KINDS[x.k].lockT*self.d.lock)
+   x.q=math.clamp((x.q or 0)+dt*(x.locked and rate or -.25),0,optical and 1 or jam and .45 or .9)
+   if optical then
+    x.viewTime=(x.viewTime or 0)+dt
+    if x.viewTime>1.6 then x.name=D.KINDS[x.k].name end
+   end
   end
  end
- for _,hp in pairs(self.hp) do if hp<=0 then self.done="Об’єкт втрачено" return end end
+ self.tracking=self.target and self.target.locked or false
+ self.lock=self.target and self.target.q or 0
+ if self.auto and self.cool==0 and self.t>=(self.robotAt or 0) then
+  self.robotAt=self.t+.4
+  for _,x in ipairs(self.targets) do
+   local busy=false
+   for _,shot in ipairs(self.shots) do if shot.target==x then busy=true end end
+   if not busy and (x.site or x.q>.72) and not (self.lesson and self.lesson<3 and x.site) then
+    local i=x.site and 4 or (x.low and 2 or 1)
+    local alt=i%2==0 and i-1 or i+1
+    self:select(x)
+    if self:fire(i) or self:fire(alt) then break end
+   end
+  end
+ end
+ if self.hp.center<=0 or self.hp.battery<=0 then self.done="Об’єкт втрачено" self.grade="Г" return end
  if self.lesson then
   if self.lesson==2 and air==0 then self.done="Дрон прорвався"
   elseif self.lesson==3 and sea==0 then self.done="Завдання виконано" end
  elseif self.m.goal=="sites" then
-  if sea==0 then self.done="Платформи знищено"
-  elseif (self.ammo.perel or 0)+(self.ammo.stozhar or 0)==0 and #self.shots==0 then self.done="Немає ракет" end
- elseif air==0 and #self.queueList==0 then
+  if sea==0 and air==0 and #self.queueList==0 then self.done="Платформи знищено"
+  elseif sea>0 and (self.ammo.perel or 0)+(self.ammo.stozhar or 0)==0 and #self.shots==0 then self.done="Немає ракет" end
+ elseif air==0 and #self.queueList==0 and #self.shots==0 then
   if self.m.id=="endless" then self:raid() else self.done="Вахту завершено" end
+ end
+ if self.done then
+  local q=0
+  for _,v in pairs(self.hp) do q+=v/600 end
+  local k=self.kills/math.max(1,self.kills+self.hits)
+  self.score=math.max(0,self.score+math.round(q*400))
+  self.grade=q>.985 and k>.98 and "А+" or q>.92 and k>.79 and "А" or q>.8 and k>.49 and "Б" or q>.55 and "В" or "Г"
+  if q<=.55 then self.done="Оборону прорвано" end
+  if self.done=="Немає ракет" or self.done=="Дрон прорвався" then self.grade="Г" end
  end
 end
 return S

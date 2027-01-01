@@ -26,18 +26,38 @@ end
 local s=S.new(D.MISSIONS[1],D.DIFFICULTY.normal)
 s:step(6.1,0,0)
 assert(s.target.k=="shershen")
-s.tracking=true
+s:toggle() s.optical=true
 for i=1,40 do s:step(.1,0,0) end
 assert(s.lock==1)
 assert(not s:fire(3))
 assert(s:fire(2) and not s:fire(2))
 for i=1,100 do s:step(.1,0,0) end
 assert(s.kills==1 and s.ammo.sokil==15)
-s.hp.port=0
+s.hp.center=0
 s:step(.1,0,0)
 assert(s.done=="Об’єкт втрачено")
 local e=S.new({id="endless",ammo={berkut=8,sokil=8},waves={}},D.DIFFICULTY.easy)
 e.auto=true
 for i=1,2000 do e:step(.1,0,0) end
 assert(e.round>1)
+local a=S.new(D.MISSIONS[5],D.DIFFICULTY.normal)
+local platform=a.sites.a
+a:select(platform)
+local shot=assert(a:fire(3))
+shot.chance=1
+assert(a.cars[5].loaded==0)
+for i=1,100 do a:step(.1,0,0) end
+assert(platform.hp==1 and not platform.dead)
+for i=1,360 do a:step(.1,0,0) end
+assert(a.cars[5].loaded==1)
+local b=S.new(D.MISSIONS[6],D.DIFFICULTY.normal)
+for i=1,910 do b:step(.1,0,0) end
+local decoys=0
+for _,v in ipairs(b.targets) do if v.k=="blip" then decoys+=1 end end
+assert(decoys>=3)
+local editor=require(script.Parent.Editor)
+editor.page=2 editor.change(2,1)
+editor.page=3 editor.change(4,1) editor.change(2,1)
+local custom=editor.make()
+assert(#custom.sites==1 and #custom.waves==3 and custom.waves[3].from=="a")
 print("SCENARIOS PASS")

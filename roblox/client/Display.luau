@@ -100,6 +100,10 @@ for i=1,3 do
  Instance.new("UICorner",ring).CornerRadius=UDim.new(1,0)
  local stroke=Instance.new("UIStroke",ring) stroke.Color=aqua stroke.Transparency=.66
 end
+local sweep=panel(map,0,0,2,1,aqua,.25)
+sweep.AnchorPoint=Vector2.new(.5,1)
+sweep.Position=UDim2.fromScale(.5,.5)
+sweep.Size=UDim2.new(0,2,.45,0)
 local blips={}
 local used=0
 local function dot(x,z,col,str,size)
@@ -109,6 +113,9 @@ local function dot(x,z,col,str,size)
  b.Position=UDim2.fromScale(.5+x/6800,.5+z/6800)
  b.Visible=true b.TextColor3=col b.Text=str b.TextSize=size or 15
 end
+local credit=text(menu,40,686,460,26,12,muted,"Copernicus Sentinel 2023 · EOX · Mapzen · © OpenStreetMap")
+local readout=text(hud,392,614,496,44,19,aqua,"",true,true)
+readout.BackgroundColor3=navy readout.BackgroundTransparency=.1
 local pause=panel(base,368,232,544,246,navy,.015)
 panel(pause,0,0,544,5,gold)
 local result=text(pause,0,26,544,56,32,gold,"",true,true)
@@ -129,6 +136,11 @@ local function radarUpdate(s,big)
  local w=big and 576 or 250
  radar.Position=big and o(352,84) or o(30,416)
  radar.Size=o(w,w+5) map.Size=o(w-20,w-35)
+ local a=math.rad(s.sweep or 0)
+ sweep.AnchorPoint=Vector2.new(.5,.5)
+ sweep.Rotation=s.sweep or 0
+ sweep.Position=UDim2.fromScale(.5+.225*math.sin(a),.5-.225*math.cos(a))
+ radarTitle.Text=s.jam and "РАДАР  /  ПЕРЕШКОДИ" or "РАДАР     /     ПН ↑"
  used=0
  dot(0,0,aqua,"+",22)
  for _,k in ipairs(Sim.places) do
@@ -138,18 +150,18 @@ local function radarUpdate(s,big)
  for _,x in ipairs(s.targets) do
   local sel=x==s.target
   dot(x.pos.X,x.pos.Z,sel and gold or red,sel and "[•]" or (x.site and "■" or "●"),sel and 21 or 15)
-  for j=1,x.blips or 0 do dot(x.pos.X+math.cos(j*2)*275,x.pos.Z+math.sin(j*2)*275,red,"•") end
+
  end
- if s.m.jam then
+ if s.jam then
   for j=1,10 do dot(math.sin(j*35+math.floor(s.t*4))*3000,math.cos(j*8)*3100,muted,"·") end
  end
  for i=used+1,#blips do blips[i].Visible=false end
 end
-function ui.game(s,cam,mode,big,paused,pad,thermal)
- menu.Visible=false hud.Visible=true
+function ui.game(s,cam,mode,big,paused,pad,thermal,interior)
+ menu.Visible=false hud.Visible=mode~="КІНО" or paused or s.done~=nil
  pause.Visible=paused or s.done~=nil
  if pause.Visible then
-  result.Text=s.done or "Пауза"
+  result.Text=s.done and (s.done.."   "..(s.grade or "")) or "Пауза"
   summary.Text=string.format("Знищено  %d     •     Пропущено  %d     •     %d очок",s.kills,s.hits,s.score)
   resume.Text=(s.done and "Enter / ✕   Заново" or "Пробіл / ✕   Далі").."       Backspace / ○   Меню"
  end
@@ -158,14 +170,20 @@ function ui.game(s,cam,mode,big,paused,pad,thermal)
  camera.Text=mode..(thermal and "   /   ТЕПЛОВІЗОР" or "")
  local x=s.target
  local c=s.cars[s.car]
- cab.Visible=mode=="КАБІНА"
+ local cockpit=mode=="КАБІНА" and interior
+ readout.Visible=cockpit
+ readout.Text=string.format("%03d км/год    /    %03d°    /    %s  ×%d",math.abs(c.speed)*1.7,math.floor(c.az%360),D.SHOTS[Sim.keys[c.type]].name,c.loaded)
+ keys.Visible=not cockpit
+ for _,l in ipairs(guns) do l.Parent.Visible=not cockpit end
+ cab.Visible=mode=="КАБІНА" and not interior
  speed.Text=string.format("%03d  км/год      %03d°",math.abs(c.speed)*1.7,math.floor(c.az%360))
  dial.Text=(c.ready and "P" or c.speed<0 and "R" or "D").."     /     "..D.SHOTS[Sim.keys[s.weapon]].name.."    ×"..(s.ammo[Sim.keys[s.weapon]] or 0)
  target.Text=x and x.name or "Пошук цілей"
- dest.Text=x and (x.site and "Морська платформа" or D.PLACES[x.to].name.."   /   "..math.ceil(x.duration-x.age).." с") or "Сектор під наглядом"
+ dest.Text=x and (x.site and ("Платформа   •   "..x.hp.." HP") or D.PLACES[x.to].name.."   /   "..math.ceil(x.duration-x.age).." с") or "Сектор під наглядом"
  status.Text=s.tracking and ("Супровід    "..math.floor(100*s.lock).."%") or "Супровід вимкнено"
  bar.Size=o(310*s.lock,5)
  vehicle.Text=string.format("%s %02d   /   %s   /   %03d°",c.heavy and "Віз" or "Щит",s.car,c.ready and "Розгорнуто" or "Рух",math.floor(c.az%360))
+ if c.reload then vehicle.Text="Перезаряджання    "..math.max(0,math.ceil(c.reload-s.t)).." с" end
  local msg=s.untilTime>s.t and s.msg or nil
  if not x and #s.queueList>0 and not msg then msg="H / L2    До наступної хвилі" end
  local point=x and x.pos
@@ -173,10 +191,10 @@ function ui.game(s,cam,mode,big,paused,pad,thermal)
   point=s.goal
   local delta=s.goal-c.pos
   msg=string.format("Машина 03   •   курс %03d°   •   %d м   •   зупиніться й розгорніть",math.deg(math.atan2(delta.X,-delta.Z))%360,delta.Magnitude/.23)
- elseif s.lesson==2 then msg="Знищіть дрон   •   Сокіл-М   /   F або R2"
+ elseif s.lesson==2 then msg="Супровід C або △   •   Сокіл-М   /   F або R2"
  elseif s.lesson==3 then msg="Оберіть «Віз» 05 або 06 та вдарте по платформі"
  elseif s.m.tutorial and not msg then
-  msg=not x and "H / L2    До наступної хвилі" or not s.tracking and "X / □   Оптика       C / △   Супровід" or "Дочекайтеся 100% та виконайте пуск  •  1, 2 / R2"
+  msg=not x and "H / L2    До наступної хвилі" or not s.tracking and "X / □   Оптика       C / △   Супровід" or "Супровід від 25% та виконайте пуск  •  1, 2 / R2"
  end
  hint.Visible=msg~=nil and not big hint.Text=msg or ""
  marker.Visible=false
@@ -194,7 +212,7 @@ function ui.game(s,cam,mode,big,paused,pad,thermal)
   l.Parent.BackgroundColor3=s.weapon==i and gold or navy
   l.TextColor3=s.weapon==i and navy or white
  end
- help.Text=pad and "R1 ціль    L1 камера    □ оптика    △ супровід    ← → ракета    R2 пуск    L2 зум\n↑ машина    ↓ мапа    ✕ розгорнути    ○ вид    L3 авто    R3 пауза" or "N ціль    X оптика    C супровід    1–4 пуск    M мапа    Q камера    V вид    G авто    Пробіл пауза\nWASD рух    T машина    E розгорнути    F пуск з машини    Z зум    Backspace меню"
+ help.Text=pad and "R1 ціль    L1 камера    □ оптика    △ супровід    ← → ракета    R2 пуск    L2 зум\n↑ машина    ↓ мапа    ✕ розгорнути    ○ вид    L3 авто    R3 пауза" or "N ціль    X оптика    C супровід    1–4 пуск    M мапа    F1–F8 камери    V вид    G авто    Пробіл пауза\nWASD рух    T машина    E розгорнути    F пуск з машини    Z зум    Backspace меню"
  radarUpdate(s,big)
 end
 return ui

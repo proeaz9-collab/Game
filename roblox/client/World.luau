@@ -5,6 +5,7 @@ local rgb=Color3.fromRGB
 local dark,olive,green,steel,glass,light,amber=rgb(31,37,38),rgb(89,98,65),rgb(61,76,55),rgb(157,163,150),rgb(33,62,78),rgb(236,232,205),rgb(255,162,62)
 local metal,neon=Enum.Material.Metal,Enum.Material.Neon
 local W={}
+local Land=require(script.Parent.Land)
 local folder=Instance.new("Folder",workspace)
 folder.Name="Coast"
 local function part(root,size,cf,color,mat,shape)
@@ -15,8 +16,11 @@ local function part(root,size,cf,color,mat,shape)
  p.Parent=root
  return p
 end
+local flat={}
 local function box(x,y,z,w,h,d,color,mat)
- return part(folder,V(w,h,d),C(x,y,z),color,mat)
+ local p=part(folder,V(w,h,d),C(x,y,z),color,mat)
+ if y>=-2 and y<.4 and x<920 and z<506 then table.insert(flat,p) end
+ return p
 end
 local function model(name)
  local m=Instance.new("Model",folder) m.Name=name return m
@@ -62,12 +66,16 @@ local function truck(heavy)
 end
 local rng=Random.new(77)
 local function rand(a,b) return rng:NextNumber(a,b) end
-box(0,-8,0,12000,9,12000,rgb(43,108,135),Enum.Material.Glass)
-box(600,-3,0,2040,6,3000,rgb(120,133,75),Enum.Material.Grass)
+for ix=-3,3 do
+ for iz=-3,3 do
+  box(ix*1800,-8,iz*1800,1800,9,1800,rgb(44,102,126),Enum.Material.SmoothPlastic)
+ end
+end
+local plain=box(600,-3,0,2040,6,3000,rgb(120,133,75),Enum.Material.Grass)
 box(-423,-2,0,28,2,3000,rgb(203,180,132),Enum.Material.Sand)
 box(600,-2,1500,2040,2,32,rgb(203,180,132),Enum.Material.Sand)
 for i=1,240 do
- box(rand(-3200,-440),-3.45,rand(-3000,1600),rand(1,6),.04,rand(9,80),rgb(100,160,179))
+ box(rand(-3200,-600),-3.45,rand(-3000,1600),rand(.8,2),.04,rand(6,44),rgb(66,128,149))
 end
 for i=1,115 do
  local x,z=rand(-340,1520),rand(-1400,1100)
@@ -86,7 +94,7 @@ for _,p in ipairs({{47,46},{-44,177}}) do
  box(p[1],.07,p[2],350,.12,14,rgb(162,145,105),Enum.Material.Ground)
 end
 local road=V(-93,0,132)
-part(folder,V(14,.12,road.Magnitude),CFrame.lookAt(V(2,.1,111),V(-44,.1,177)),rgb(162,145,105),Enum.Material.Ground)
+local strip=part(folder,V(14,.12,road.Magnitude),CFrame.lookAt(V(2,.1,111),V(-44,.1,177)),rgb(162,145,105),Enum.Material.Ground)
 for i=1,125 do
  local x,z=rand(425,1240),rand(-1260,-680)
  local h=rand(12,84)
@@ -94,15 +102,45 @@ for i=1,125 do
  box(x,h,z,30,2,33,dark)
  box(x,h*.7,z+16.1,22,2,.1,amber,neon)
 end
-for i=1,8 do
- box(-164,5,i*39-70,32,10,20,green,metal)
- box(-164,10,i*39-70,34,1,22,steel,metal)
- box(-147.9,4,i*39-70,.2,8,13,dark)
+for i=1,4 do
+ box(-290,5,i*39-70,32,10,20,green,metal)
+ box(-290,10,i*39-70,34,1,22,steel,metal)
+ box(-273.9,4,i*39-70,.2,8,13,dark)
 end
-box(-39,9,94,2,18,2,dark,metal)
+local mast=box(-39,9,94,2,18,2,dark,metal)
+
 local dish=box(-39,19,94,17,7,1,green,metal)
+local M=require(script.Parent.Models)
 local cars={}
 for i=1,6 do cars[i]=truck(i>4) end
+task.spawn(function()
+ local ok,err=pcall(function()
+  for i=1,6 do
+   local v=M.vehicle(i)
+   cars[i].body:Destroy() cars[i].rack:Destroy()
+   v.body.Parent=folder v.rack.Parent=folder
+   cars[i]=v
+   if i==1 then W.cab=M.cabin() W.cab.Parent=folder end
+  end
+  M.base(folder)
+  M.preload()
+  print("MDL1 ready",#M.resources)
+  Land.load(folder)
+  print("Coast ready")
+  plain:Destroy() strip:Destroy()
+  for _,p in ipairs(flat) do p:Destroy() end
+  box(1270,-3,0,700,6,3000,rgb(120,133,75),Enum.Material.Grass)
+  box(200,-3,-1233,1440,6,534,rgb(120,133,75),Enum.Material.Grass)
+  box(200,-3,1003,1440,6,994,rgb(120,133,75),Enum.Material.Grass)
+  for _,child in ipairs(folder:GetChildren()) do
+   if child:IsA("BasePart") and child.Name=="Part" and child.Position.Y>=1 and child.Size.X<90 then
+    local dy=Land.y(child.Position.X,child.Position.Z)
+    if dy<=-3.5 then child:Destroy() else child.Position+=V(0,dy,0) end
+   end
+  end
+ end)
+ if not ok then warn("MDL1 fallback",err) end
+end)
 local cc=Instance.new("ColorCorrectionEffect",L)
 local clouds=Instance.new("Clouds",workspace.Terrain)
 L.Brightness=2.3 L.GlobalShadows=true L.OutdoorAmbient=rgb(132,143,158)
@@ -111,8 +149,16 @@ local goal=part(folder,V(.25,11,11),C(0,-30,0),rgb(65,255,192),neon,Enum.PartTyp
 goal.Transparency=.33
 local objects={}
 local function item(x)
- local m=model(x.name or "Flight")
- if x.site then
+ local original=(x.site or x.start) and M.actor(x)
+ local m=original or model(x.name or "Flight")
+ if original then
+  m.Parent=folder
+  if x.target then
+   part(m,V(.6,.6,3),C(0,0,5.45),amber,neon)
+   local trail=Instance.new("Smoke",m.PrimaryPart)
+   trail.Size=3 trail.Opacity=.5 trail.RiseVelocity=2
+  end
+ elseif x.site then
   m.PrimaryPart=part(m,V(43,8,86),C(),dark,metal)
   part(m,V(38,3,80),C(0,5,0),steel,metal)
   part(m,V(23,19,21),C(0,15,-24),green,metal)
@@ -141,21 +187,36 @@ function W.weather(env)
  clouds.Cover=env.cov
  L.FogColor=env.hour<5 and rgb(45,57,79) or rgb(195,206,209)
 end
-function W.render(s,thermal)
+function W.render(s,thermal,inside)
+ if M.ant then
+  mast.Transparency=1 dish.Transparency=1
+  M.ant:PivotTo(M.post*A(0,s.t*1.5,0))
+ end
  goal.CFrame=C(s.lesson==1 and (s.goal+V(0,.4,0)) or V(0,-30,0))*A(0,0,math.pi/2)
  cc.Saturation=thermal and -1 or .08
  cc.Contrast=thermal and .6 or .06
  cc.Brightness=thermal and .14 or 0
  dish.CFrame=C(-39,19,94)*A(0,s.t*1.5,0)
  for i,c in ipairs(s.cars) do
-  local cf=C(c.pos)*A(0,-math.rad(c.az),0)
+  local cf=C(c.pos+V(0,Land.y(c.pos.X,c.pos.Z),0))*A(0,-math.rad(c.az),0)
   c.cf=cf
   local v=cars[i]
-  if v.last~=cf or v.r~=c.ready then
+  local hide=inside and i==s.car and W.cab~=nil
+  if v.hidden~=hide or v.last~=cf or v.r~=c.ready then
+   v.hidden=hide
+   if v.hinge then
+    v.body:PivotTo(hide and C(0,-250,0) or cf)
+    v.rack:PivotTo(cf*C(v.hinge)*A(c.ready and 0 or -math.pi/2,0,0))
+   else
    v.body:PivotTo(cf*C(0,1.8,0))
    v.rack:PivotTo(cf*C(0,3,7)*A(c.ready and 1.13 or 0,0,0)*C(0,0,-5))
+   end
    v.last=cf v.r=c.ready
   end
+ end
+ if W.cab then
+  local c=s.cars[s.car]
+  W.cab:PivotTo(inside and c.cf*C(0,0,c.heavy and -2.4 or 0) or C(0,-200,0))
  end
  local live={}
  for _,list in ipairs({s.targets,s.shots,s.effects}) do
@@ -170,7 +231,7 @@ function W.render(s,thermal)
     m:PivotTo(CFrame.lookAt(x.pos,x.pos+dir))
     m.PrimaryPart.Material=thermal and neon or metal
    else
-    m:PivotTo(C(x.pos))
+    m:PivotTo(C(x.pos-(x.site and V(0,6,0) or V())))
     if not x.site then
      m.PrimaryPart.Size=V(1,1,1)*(1+52*x.age)
      m.PrimaryPart.Transparency=x.age
