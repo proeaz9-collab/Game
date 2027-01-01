@@ -321,17 +321,19 @@ local function plot(s,big)
  dot(0,0,blue,"+",0)
  for i,x in ipairs(s.targets) do
   local a=x.pos
-  local km=x.site and x.radius or (x.radius or 20)*(1-(x.echo or 0))
+  local f=type(x.echo)=="number" and x.echo or 0
+  local km=x.site and x.radius or (x.radius or 20)*(1-f)
   local unit=a.Magnitude>0 and a.Unit or Vector3.zero
   local finish=x.to and D.PLACES[x.to]
-  local f=x.site and 0 or x.echo or 0
   local px=math.sin(math.rad(x.az or 0))*km+(finish and finish.e*f/1000 or 0)
   local pz=-math.cos(math.rad(x.az or 0))*km-(finish and finish.n*f/1000 or 0)
+  if x.map and x.echo then px=x.echo.X pz=x.echo.Z end
   if x.k=="blip" then px=unit.X*km pz=unit.Z*km end
   if x.site or (x.contact and s.t-x.contact<9) then
    if finish and x.history then
     for j=1,#x.history-1,3 do
      local past=x.history[j]
+     if x.map then dot(past.X,past.Z,dim,"·",i) continue end
      local r=(x.radius or 0)*(1-past)
      dot(math.sin(math.rad(x.az))*r+finish.e*past/1000,-math.cos(math.rad(x.az))*r-finish.n*past/1000,dim,"·",i)
     end
@@ -370,9 +372,9 @@ function ui.game(s,cam,mode,big,paused,pad,thermal,zoom,rate)
  local car=mode==4 or mode==5
  local target=x and not x.site
  cur.Text=x and x.name or "Ціль не вибрано"
- metrics[1].Text=x and string.format("%.1f км",(x.radius or 0)*(x.site and 1 or (1-x.age/x.duration))) or "–"
- metrics[2].Text=target and math.round(x.pos.Y/.23).." м" or "–"
- metrics[3].Text=target and math.round(D.KINDS[x.k].speed or (x.radius or 0)*1000/x.duration).." м/с" or "–"
+ metrics[1].Text=x and string.format("%.1f км",x.map and Vector3.new(x.map.X,0,x.map.Z).Magnitude/1000 or (x.radius or 0)*(x.site and 1 or (1-x.age/x.duration))) or "–"
+ metrics[2].Text=target and math.round(x.map and x.map.Y or x.pos.Y/.23).." м" or "–"
+ metrics[3].Text=target and math.round(x.speed or D.KINDS[x.k].speed or (x.radius or 0)*1000/x.duration).." м/с" or "–"
  metrics[4].Text=target and math.ceil(x.duration-x.age).." с" or "–"
  status.Text=x and x.site and ("Влучань треба   "..x.hp) or s.tracking and "Супровід    "..math.floor(100*s.lock).." %" or "Супровід вимкнено"
  progress.Size=o(296*s.lock,5)

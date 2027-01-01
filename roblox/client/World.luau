@@ -20,7 +20,7 @@ end
 local flat={}
 local function box(x,y,z,w,h,d,color,mat)
  local p=part(folder,V(w,h,d),C(x,y,z),color,mat)
- if y>=-2 and y<.4 and x<920 and z<506 then table.insert(flat,p) end
+ if y>=-2 and y<.4 then table.insert(flat,p) end
  return p
 end
 local function model(name)
@@ -96,12 +96,38 @@ for _,p in ipairs({{47,46},{-44,177}}) do
 end
 local road=V(-93,0,132)
 local strip=part(folder,V(14,.12,road.Magnitude),CFrame.lookAt(V(2,.1,111),V(-44,.1,177)),rgb(162,145,105),Enum.Material.Ground)
-for i=1,125 do
- local x,z=rand(425,1240),rand(-1260,-680)
- local h=rand(12,84)
- box(x,h/2,z,29,h,32,i%2==0 and steel or rgb(181,160,136),Enum.Material.Concrete)
- box(x,h,z,30,2,33,dark)
- box(x,h*.7,z+16.1,22,2,.1,amber,neon)
+-- Footprints and roads from the same CTY1 archive as the WebGL scene.
+local function city()
+ local codec=game:GetService("EncodingService")
+ local data=codec:DecompressBuffer(codec:Base64Decode(buffer.fromstring(require(script.Parent.Geometry.City))),Enum.CompressionAlgorithm.Zstd)
+ local buildings=buffer.readu16(data,0)
+ local group=Instance.new("Folder",folder)
+ group.Name="City"
+ local walls={rgb(173,156,133),rgb(180,176,162),rgb(131,136,132),rgb(162,148,131),rgb(166,161,141)}
+ for i=0,(buffer.len(data)-2)/13-1 do
+  local b=2+i*13
+  local x,z=buffer.readi16(data,b)*.0575,buffer.readi16(data,b+2)*.0575
+  local w,d,h=buffer.readu16(data,b+4)*.023,buffer.readu16(data,b+6)*.023,buffer.readu16(data,b+8)*.023
+  local angle=buffer.readi16(data,b+10)*.0001
+  local seed=buffer.readu8(data,b+12)
+  local y=Land.y(x,z)
+  if y> -3.5 then
+   local cf=C(x,y,z)*A(0,angle,0)
+   if i<buildings then
+    part(group,V(w,h+1,d),cf*C(0,h/2-.5,0),walls[seed%5+1],Enum.Material.Concrete)
+    if i<290 then
+     part(group,V(w+.12,.18,d+.12),cf*C(0,h,0),seed%3==0 and rgb(134,89,69) or rgb(95,98,91))
+    end
+   else
+    local a,c=(cf*C(-w/2,0,0)).Position,(cf*C(w/2,0,0)).Position
+    local dy1,dy2=Land.y(a.X,a.Z),Land.y(c.X,c.Z)
+    local surface=cf*C(0,(dy1+dy2)/2-y+.036,0)*A(0,0,math.atan2(dy2-dy1,w))
+    part(group,V(w,.07,d),surface,rgb(98,98,90),Enum.Material.Concrete)
+   end
+  end
+  if i%200==199 then task.wait() end
+ end
+ print("City ready",#group:GetChildren())
 end
 for i=1,4 do
  box(-290,5,i*39-70,32,10,20,green,metal)
@@ -132,9 +158,13 @@ task.spawn(function()
   task.spawn(function() local built,reason=pcall(Horizon.load,folder) if not built then warn("Sky fallback",reason) else print("Sky ready") end end)
   plain:Destroy() strip:Destroy()
   for _,p in ipairs(flat) do p:Destroy() end
+  local extended,why=pcall(Land.expand,folder)
+  if not extended then
+  warn("Region fallback",why)
   box(1270,-3,0,700,6,3000,rgb(120,133,75),Enum.Material.Grass)
   box(200,-3,-1233,1440,6,534,rgb(120,133,75),Enum.Material.Grass)
   box(200,-3,1003,1440,6,994,rgb(120,133,75),Enum.Material.Grass)
+  else print("Region ready",#Land.ring.tiles) end
   for _,child in ipairs(folder:GetChildren()) do
    if child:IsA("BasePart") and child.Name=="Part" and child.Position.Y>=1 and child.Size.X<90 then
     local dy=Land.y(child.Position.X,child.Position.Z)
@@ -143,6 +173,7 @@ task.spawn(function()
   end
  end)
  if not ok then warn("MDL1 fallback",err) end
+ city()
 end)
 local headlights={}
 for i=1,6 do
@@ -188,6 +219,10 @@ local function item(x)
   end
  else
   m.PrimaryPart=part(m,V(1,1,1),C(),amber,neon,Enum.PartType.Ball)
+  local flash=Instance.new("PointLight",m.PrimaryPart)
+  flash.Color=amber flash.Range=55
+  local plume=part(m,V(1,1,1),C(),dark,Enum.Material.SmoothPlastic,Enum.PartType.Ball)
+  plume.Name="Plume"
  end
  objects[x]=m
  return m
@@ -272,8 +307,15 @@ function W.render(s,thermal,inside)
    else
     m:PivotTo(C(x.pos-(x.site and V(0,6,0) or V())))
     if not x.site then
-     m.PrimaryPart.Size=V(1,1,1)*(1+52*x.age)
-     m.PrimaryPart.Transparency=x.age
+     local f=math.min(1,x.age*1.9)
+     m.PrimaryPart.Size=V(1,1,1)*(1+32*math.sqrt(f))
+     m.PrimaryPart.Transparency=f*f
+     m.PrimaryPart.Color=light:Lerp(rgb(251,88,25),f)
+     m.PrimaryPart.PointLight.Brightness=7*(1-f)^3
+     local g=x.age
+     m.Plume.Size=V(32,25,32)*g+V(1,1,1)
+     m.Plume.CFrame=C(x.pos+V(g*5,g*12,0))
+     m.Plume.Transparency=1-.58*math.sin(math.pi*g)
     end
    end
   end

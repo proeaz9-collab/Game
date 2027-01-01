@@ -38,7 +38,7 @@ assert(s:fire(2) and not s:fire(2))
 for i=1,100 do s:step(.1,0,0) end
 assert(s.kills==1 and s.ammo.sokil==15)
 s.hp.center=0
-s:step(.1,0,0)
+for i=1,42 do s:step(.1,0,0) end
 assert(s.done=="Об’єкт втрачено")
 local e=S.new({id="endless",ammo={berkut=8,sokil=8},waves={}},D.DIFFICULTY.easy)
 e.auto=true
@@ -64,4 +64,22 @@ editor.page=2 editor.change(2,1)
 editor.page=3 editor.change(4,1) editor.change(2,1)
 local custom=editor.make()
 assert(#custom.sites==1 and #custom.waves==3 and custom.waves[3].from=="a")
-print("SCENARIOS PASS")
+local reference=require(script.Parent.Reference)
+for _,r in ipairs(reference) do
+ local sim=S.new(D.MISSIONS[r[1]],D.DIFFICULTY[r[2]])
+ for i=1,24000 do
+  sim:step(.05,0,0)
+  if sim.done then break end
+ end
+ print("COMPARE",sim.m.id,r[2],sim.t,r[3],sim.hits,sim.score,sim.grade)
+ assert(math.abs(sim.t-r[3])<=.051 and sim.hits==r[4] and sim.score==r[5] and sim.grade==r[6],sim.m.id)
+ for k,h in pairs(r[7]) do assert(math.abs(sim.hp[k]-h)<.001,k) end
+end
+local profile=require(script.Parent.Profile)
+local data={options={3,4,3,2,2},editor=editor.export(),results={["1"]={200,"А+"}}}
+local saved=assert(profile(data))
+editor.random() editor.restore(saved.editor)
+assert(editor.make().waves[3].from=="a" and saved.results["1"][1]==200)
+data.editor[1][1][1]=99
+assert(not profile(data))
+print("SCENARIOS PASS",#reference)

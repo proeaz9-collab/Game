@@ -62,4 +62,13 @@ function E.make()
  end
  return m
 end
+function E.export()
+ local copy={}
+ for i,r in ipairs(rows) do copy[i]=table.clone(r) end
+ return {copy,index,sky,platforms,table.clone(ammo)}
+end
+function E.restore(t)
+ rows,index,sky,platforms,ammo=table.unpack(t)
+ history={}
+end
 return E

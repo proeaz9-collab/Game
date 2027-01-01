@@ -182,6 +182,39 @@ UIS.InputChanged:Connect(function(i)
 end)
 local function axis(a,b) return (held[a] and 1 or 0)-(held[b] and 1 or 0) end
 refresh()
+local records={}
+if game.GameId~=0 and not game:GetService("RunService"):IsStudio() then
+ task.spawn(function()
+  local remote=game:GetService("ReplicatedStorage"):WaitForChild("ShieldProfile",30)
+  if not remote then return end
+  local http=game:GetService("HttpService")
+  local function snapshot()
+   return {options=UI.options,editor=Editor.export(),results=records}
+  end
+  local before=http:JSONEncode(snapshot())
+  remote.OnClientEvent:Once(function(data)
+   local untouched=before==http:JSONEncode(snapshot())
+   if data then
+    if untouched then UI.options=data.options Editor.restore(data.editor) end
+    for key,r in pairs(data.results) do
+     local i=tonumber(key)
+     if not UI.scores[i] or r[1]>UI.scores[i] then
+      records[key]=r UI.scores[i]=r[1]
+      UI.best[i]=i==9 and ("Рекорд "..r[1]) or ("Оцінка "..r[2])
+     end
+    end
+    if menu then refresh() end
+   end
+   local last=untouched and http:JSONEncode(snapshot()) or ""
+   while task.wait(.6) do
+    local v=snapshot()
+    local encoded=http:JSONEncode(v)
+    if encoded~=last then remote:FireServer(v) last=encoded end
+   end
+  end)
+  remote:FireServer()
+ end)
+end
 local function tips()
  if s.skipTips then return false end
  local count=s.kills+s.hits
@@ -262,7 +295,7 @@ Run:BindToRenderStep("Shield",Enum.RenderPriority.Camera.Value+1,function(dt)
   local a=s.shots[#s.shots] eye=a.pos-(a.dir or V(0,0,-1))*24+V(4,4,0) focus=a.pos
  elseif mode==7 and x then eye=x.pos+(x.site and V(88,55,107) or V(18,10,26)) focus=x.pos
  elseif mode==8 then eye=V(0,380,160) focus=V(0,0,0)
- elseif mode==9 then eye=V(530,103,-555) focus=V(688,31,-977)
+ elseif mode==9 then eye=V(477,138,-613) focus=V(628,4,-781) fov=44
  elseif mode==10 then eye=free focus=eye+V(0,0,-1)
  elseif mode==11 then
   local actor=s.shots[#s.shots] or x
@@ -279,6 +312,7 @@ Run:BindToRenderStep("Shield",Enum.RenderPriority.Camera.Value+1,function(dt)
    s.recorded=true
    if not UI.scores[choices[1]] or UI.scores[choices[1]]<s.score then
     UI.scores[choices[1]]=s.score
+    records[tostring(choices[1])]={s.score,s.grade or "Г"}
     UI.best[choices[1]]=choices[1]==9 and ("Рекорд "..s.score) or ("Оцінка "..(s.grade or "Г"))
    end
   end

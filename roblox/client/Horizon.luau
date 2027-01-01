@@ -2,7 +2,7 @@
 local asset=game:GetService("AssetService")
 local V=Vector3.new
 local H={}
-local side=192
+local side=160
 local function face(name)
  local im=assert(asset:CreateEditableImage({Size=Vector2.new(side,side)}))
  local bytes=buffer.create(side*side*4)

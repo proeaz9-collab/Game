@@ -1,6 +1,7 @@
 -- Local single-player game. Positions are compressed for the Roblox scene.
 local D = require(script.Parent.Data)
 local Drive=require(script.Parent.Drive)
+local track=require(script.Parent.Tracks)
 local S = {}
 S.__index = S
 local V = Vector3.new
@@ -24,7 +25,10 @@ function S:note(msg)
 end
 function S:queue(w)
  for i=1,w.n or 1 do
-  table.insert(self.queueList,{w=w,t=w.t+(i-1)*(w.gap or 4),offset=(i-(1+(w.n or 1))/2)*(w.sp or 180)*.018})
+  self.sequence+=1
+  self.total+=1
+  local at=self.m.id=="endless" and w.t or w.t/self.d.pace
+  table.insert(self.queueList,{w=w,num=self.sequence,t=at+(i-1)*(w.gap or 5),offset=(i-(1+(w.n or 1))/2)*(w.sp or 180)*.018})
  end
 end
 local raid=require(script.Parent.Raids)
@@ -45,7 +49,7 @@ function S:raid()
  self:note("НАЛІТ  "..self.round)
 end
 function S.new(m,d)
- local self=setmetatable({m=m,d=d,t=0,score=0,kills=0,hits=0,round=0,hp={},cars={},targets={},shots={},effects={},sites={},queueList={},ammo=table.clone(m.ammo),cool=0,lock=0,car=m.drive and 3 or 1,weapon=2,untilTime=0,auto=false},S)
+ local self=setmetatable({m=m,d=d,t=0,score=0,total=0,sequence=0,airKills=0,kills=0,hits=0,round=0,hp={},cars={},targets={},shots={},effects={},sites={},queueList={},ammo=table.clone(m.ammo),cool=0,lock=0,car=m.drive and 3 or 1,weapon=2,untilTime=0,auto=false},S)
  for _,k in ipairs(S.places) do self.hp[k]=100 end
  for i,p in ipairs(pads) do
   local a=m.park and m.park["l"..i] or p
@@ -145,7 +149,9 @@ function S:spawn(q)
  local start=origin and origin.pos or polar(w.az,1250+math.sqrt(w.r)*100)
  local dest=D.PLACES[w.to]
  local duration=w.T or ((polar(w.az,w.r*1000)-V(dest.e,0,-dest.n)).Magnitude*1.02/(a.speed or 370))
- local x={radius=w.r,az=w.az,k=w.k,name=a.name,to=w.to,age=0,start=start+V(q.offset,0,0),finish=S.locations[w.to],duration=duration,low=low,pos=start,drop=w.blips}
+ local duration0,path=track(self.m.id or "",self.d.pace,q.num or 0)
+ duration=duration0 or duration/self.d.pace
+ local x={path=path,radius=w.r,az=w.az,k=w.k,name=a.name,to=w.to,age=0,fresh=true,start=start+V(q.offset,0,0),finish=S.locations[w.to],duration=duration,low=low,pos=start,drop=w.blips}
  table.insert(self.targets,x)
  if not self.target or (self.target.site and #self.shots==0 and self.m.goal~="sites") then self:select(x) end
 end
@@ -154,7 +160,6 @@ function S:blast(pos)
 end
 function S:step(dt,gas,turn)
  if self.done then return end
- dt*=self.d.pace
  self.t+=dt
  self.cool=math.max(0,self.cool-dt)
  self.sweep=(self.t*125)%360
@@ -191,7 +196,7 @@ function S:step(dt,gas,turn)
  end
  for _,x in ipairs(self.targets) do
   if not x.site then
-   x.age+=dt
+   if x.fresh then x.fresh=nil else x.age+=dt end
    local f=math.min(1,x.age/x.duration)
    local arc=math.sin(f*math.pi)
    local h=x.low and (1-f)*48+arc*26 or 4*f*(1-f)*(1+.12*math.sin(2*math.pi*f))*(x.k=="blysk" and 380 or 660)
@@ -202,7 +207,20 @@ function S:step(dt,gas,turn)
     x.drop=nil
    end
    local sway=x.k=="gadyuka" and math.sin(f*32)*arc*95 or 0
-   x.pos=x.start:Lerp(x.finish,f)+V(sway,h,0)
+   if x.path then
+    local p=x.path(f)
+    if x.map and dt>0 then x.speed=(p-x.map).Magnitude/dt end
+    x.map=p
+    local flat=V(p.X,0,p.Z)
+    x.az=math.deg(math.atan2(p.X,-p.Z))%360
+    local r=flat.Magnitude
+    -- Retain local scale at the coast and compress distant scenery.
+    local span=math.min(r*.23,950+math.sqrt(math.max(0,r-4130)) * 4)
+    local y=math.min(p.Y*.23,125+math.sqrt(math.max(0,p.Y-543))*2)
+    x.pos=flat*(span/math.max(.001,r))+V(0,y,0)
+   else
+    x.pos=x.start:Lerp(x.finish,f)+V(sway,h,0)
+   end
    if x.k=="blip" and f>.87 then x.dead=true
    elseif f>=1 then
     self.score-=math.round(D.KINDS[x.k].points*.6)
@@ -230,12 +248,12 @@ function S:step(dt,gas,turn)
       for j=#self.queueList,1,-1 do
        local q=self.queueList[j]
        if q.w.from==x.k then
-        if x.dead then table.remove(self.queueList,j) self.score+=60 else q.t+=30 end
+        if x.dead then table.remove(self.queueList,j) self.score+=60 self.total-=1 else q.t+=30 end
        end
       end
      else
       x.dead=true
-      self.score+=math.round(D.KINDS[x.k].points*(2-x.age/x.duration))
+      if x.k~="blip" then self.airKills+=1 self.score+=math.round(D.KINDS[x.k].points*(2-x.age/x.duration)) end
      end
      if x.dead and x.k~="blip" then self.kills+=1 end
      self:blast(x.pos)
@@ -250,7 +268,7 @@ function S:step(dt,gas,turn)
  for i=#self.targets,1,-1 do
   local x=self.targets[i]
   if x.dead then table.remove(self.targets,i)
-  elseif x.site then sea+=1 else air+=1 end
+  elseif x.site then sea+=1 elseif x.k~="blip" then air+=1 end
  end
  if not self.target or self.target.dead then
   local pick=self.targets[1]
@@ -268,10 +286,10 @@ function S:step(dt,gas,turn)
    local jam=self.jam and math.abs((math.deg(math.atan2(x.pos.X,-x.pos.Z))-self.jam[3]+180)%360-180)<self.jam[4]
    local angle=x.az or 0
    local pass=(self.sweep-angle)%360<=dt*125
-   local distance=(x.radius or 1)*1000*(1-x.age/x.duration)
+   local distance=x.map and V(x.map.X,0,x.map.Z).Magnitude or (x.radius or 1)*1000*(1-x.age/x.duration)
    if optical or (pass and distance<D.KINDS[x.k].seen*(jam and .25 or 1)) then
     x.contact=self.t
-    x.echo=x.age/x.duration
+    x.echo=x.map and x.map/1000 or x.age/x.duration
     if not x.history then x.history={} end
     if pass then
      table.insert(x.history,x.echo)
@@ -302,24 +320,32 @@ function S:step(dt,gas,turn)
   end
  end
  if self.m.id=="endless" and #self.queueList<2 then self:raid() end
- if self.hp.center<=0 or self.hp.battery<=0 then self.done="Об’єкт втрачено" self.grade="Г" return end
- if self.lesson then
+ local dead=self.hp.center<=0 or self.hp.battery<=0
+ local left=self.m.goal=="sites" and sea or 0
+ local quiet=#self.queueList==0 and air==0 and #self.shots==0
+ if self.lesson and not dead then
   if self.lesson==2 and air==0 then self.done="Дрон прорвався"
   elseif self.lesson==3 and sea==0 then self.done="Завдання виконано" end
- elseif self.m.goal=="sites" then
-  if sea==0 and air==0 and #self.queueList==0 then self.done="Платформи знищено"
-  elseif sea>0 and (self.ammo.perel or 0)+(self.ammo.stozhar or 0)==0 and #self.shots==0 then self.done="Немає ракет" end
- elseif air==0 and #self.queueList==0 and #self.shots==0 then
-  if self.m.id=="endless" then self:raid() else self.done="Вахту завершено" end
- end
+ elseif dead or quiet then
+  if not dead and left>0 and (self.ammo.perel or 0)+(self.ammo.stozhar or 0)>0 then
+   if not self.quiet then self:note("Нальоти вичерпано. Потопіть решту платформ") end
+   self.quiet=(self.quiet or 0)+dt
+   if self.quiet<260 then return end
+  end
+  self.endTime=(self.endTime or 0)+dt
+  if self.endTime<=4 then return end
+  self.done=dead and "Об’єкт втрачено" or left>0 and "Залишилися платформи" or self.m.goal=="sites" and "Платформи знищено" or "Вахту завершено"
+ else self.endTime=0 end
  if self.done then
   local q=0
-  for _,v in pairs(self.hp) do q+=v/600 end
-  local k=self.kills/math.max(1,self.kills+self.hits)
+  for _,v in pairs(self.hp) do q+=v end
+  q/=600
+  local k=self.total>0 and self.airKills/self.total or 1
   self.score=math.max(0,self.score+math.round(q*400))
   self.grade=q>.985 and k>.98 and "А+" or q>.92 and k>.79 and "А" or q>.8 and k>.49 and "Б" or q>.55 and "В" or "Г"
-  if q<=.55 then self.done="Оборону прорвано" end
-  if self.done=="Немає ракет" or self.done=="Дрон прорвався" then self.grade="Г" end
+  if left>0 then self.grade=left<#self.m.sites and q>.55 and "В" or "Г" end
+  if q<=.55 and not dead then self.done="Оборону прорвано" end
+  if dead or self.done=="Дрон прорвався" then self.grade="Г" end
  end
 end
 return S

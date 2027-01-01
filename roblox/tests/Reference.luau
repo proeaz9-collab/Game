@@ -1,0 +1,23 @@
+return {
+{1,"easy",486.60,3,139,"В",{center=74,port=84,power=100,oil=100,field=93,battery=100}},
+{1,"normal",419.00,3,139,"В",{center=74,port=84,power=100,oil=100,field=93,battery=100}},
+{1,"hard",374.60,3,139,"В",{center=74,port=84,power=100,oil=100,field=93,battery=100}},
+{3,"easy",534.65,19,0,"В",{center=68,port=65,power=100,oil=24,field=65,battery=100}},
+{3,"normal",462.30,19,0,"В",{center=68,port=65,power=100,oil=24,field=65,battery=100}},
+{3,"hard",414.70,19,0,"В",{center=68,port=65,power=100,oil=24,field=65,battery=100}},
+{4,"easy",441.70,9,0,"В",{center=74,port=74,power=48,oil=22,field=68,battery=100}},
+{4,"normal",381.60,9,0,"В",{center=74,port=74,power=48,oil=22,field=68,battery=100}},
+{4,"hard",341.95,9,0,"В",{center=74,port=74,power=48,oil=22,field=68,battery=100}},
+{5,"easy",533.50,12,0,"Г",{center=0,port=40,power=48,oil=48,field=68,battery=100}},
+{5,"normal",461.00,12,0,"Г",{center=0,port=40,power=48,oil=48,field=68,battery=100}},
+{5,"hard",413.35,12,0,"Г",{center=0,port=40,power=48,oil=48,field=68,battery=100}},
+{6,"easy",385.40,8,0,"В",{center=74,port=74,power=74,oil=74,field=72,battery=100}},
+{6,"normal",332.00,8,0,"В",{center=74,port=74,power=74,oil=74,field=72,battery=100}},
+{6,"hard",296.95,8,0,"В",{center=74,port=74,power=74,oil=74,field=72,battery=100}},
+{7,"easy",449.30,7,0,"В",{center=52,port=66,power=66,oil=32,field=100,battery=100}},
+{7,"normal",388.65,7,0,"В",{center=52,port=66,power=66,oil=32,field=100,battery=100}},
+{7,"hard",348.75,7,0,"В",{center=52,port=66,power=66,oil=32,field=100,battery=100}},
+{8,"easy",603.70,31,0,"Г",{center=6,port=0,power=22,oil=0,field=36,battery=100}},
+{8,"normal",521.80,31,0,"Г",{center=6,port=0,power=22,oil=0,field=36,battery=100}},
+{8,"hard",467.95,31,0,"Г",{center=6,port=0,power=22,oil=0,field=36,battery=100}}
+}
