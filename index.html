@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Щит над морем</title>
+<meta name="description" content="Тривимірний браузерний симулятор протиповітряної оборони українською мовою, у дусі DCS. Гравець керує батареєю біля моря: стежить за радаром, наводить оптико-електронну станцію з денною камерою й тепловізором, супроводжує дрони, крилаті, балістичні та гіперзвукові цілі й запускає перехоплювачі. Можна сісти за кермо пускової установки, переїхати на нову позицію, розгорнути машину й пустити ракету з кабіни, а важкими машинами бити по ворожих плавучих платформах. Є два навчання, вісім місій, редактор, нескінченна вахта, зовнішні камери, день, ніч і хмари. Усі ракети й техніка вигадані.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" data-screen="load" data-view="eo" data-tab="radar">
+
+  <main id="view" aria-label="Зображення з камери">
+    <canvas id="gl"></canvas>
+    <canvas id="ov"></canvas>
+    <ol id="log" aria-live="polite"></ol>
+    <section id="tip" hidden>
+      <p id="tip-text"></p>
+      <div><span id="tip-n"></span><button id="tip-skip" type="button">Пропустити навчання</button></div>
+    </section>
+    <p id="paused" hidden>Пауза</p>
+    <div id="pad" aria-label="Кермо й педалі">
+      <div id="p-steer" role="slider" aria-label="Кермо" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="-1"><i></i></div>
+      <div id="p-feet"><button type="button" id="p-brake">Гальмо</button><button type="button" id="p-gas">Газ</button></div>
+    </div>
+  </main>
+  <canvas id="map" aria-label="Мапа району"></canvas>
+
+  <header id="bar">
+    <button id="b-menu" type="button">Меню</button>
+    <p id="clock"><b id="time">0:00</b><span id="mname"></span></p>
+    <div id="rate" role="group" aria-label="Темп гри">
+      <button type="button" data-rate="0" title="Пробіл">Пауза</button>
+      <button type="button" data-rate="1" aria-pressed="true">1×</button>
+      <button type="button" data-rate="2">2×</button>
+      <button type="button" data-rate="4">4×</button>
+    </div>
+    <nav id="views" aria-label="Камери">
+      <button type="button" data-view="eo" title="F1">ОЕС</button>
+      <button type="button" data-view="car" title="F8">Машина</button>
+      <button type="button" data-view="ext" title="F2">Техніка</button>
+      <button type="button" data-view="city" title="F3">Місто</button>
+      <button type="button" data-view="shot" title="F4">Ракета</button>
+      <button type="button" data-view="threat" title="F5">Ціль</button>
+      <button type="button" data-view="free" title="F6">Вільна</button>
+      <button type="button" data-view="film" title="F7">Кіно</button>
+      <button type="button" data-view="map" title="F10">Мапа</button>
+    </nav>
+    <p id="sum"><span>Цілість <b id="integ">100 %</b></span><span>Очки <b id="score">0</b></span></p>
+  </header>
+
+  <section id="left" aria-label="Пульт">
+    <div id="radarbox">
+      <canvas id="radar" aria-label="Екран радара. Натисніть мітку, щоб вибрати ціль"></canvas>
+      <div id="range"><button type="button" data-r="-1" aria-label="Менший масштаб радара">−</button><output id="rng">150 км</output><button type="button" data-r="1" aria-label="Більший масштаб радара">+</button></div>
+    </div>
+    <div id="card">
+      <h2 id="c-name">Ціль не вибрано</h2>
+      <dl>
+        <div><dt>Дальність</dt><dd id="c-r">–</dd></div>
+        <div><dt>Висота</dt><dd id="c-h">–</dd></div>
+        <div><dt>Швидкість</dt><dd id="c-v">–</dd></div>
+        <div><dt>Удар за</dt><dd id="c-t">–</dd></div>
+      </dl>
+      <div id="qual"><span id="q-label">Супровід вимкнено</span><i><b id="q-bar"></b></i></div>
+    </div>
+    <div id="act">
+      <button id="a-lock" type="button" title="C">Супровід</button>
+      <button id="a-slew" type="button" title="X">Навести ОЕС</button>
+      <button id="a-berkut" class="fire" type="button" title="1"><b>Беркут-Д</b><span></span></button>
+      <button id="a-sokil" class="fire" type="button" title="2"><b>Сокіл-М</b><span></span></button>
+    </div>
+    <div id="sea">
+      <h2 id="s-name">Платформу не вибрано</h2>
+      <dl>
+        <div><dt>Відстань</dt><dd id="s-r">–</dd></div>
+        <div><dt>Політ</dt><dd id="s-t">–</dd></div>
+        <div><dt>Влучань треба</dt><dd id="s-hp">–</dd></div>
+        <div><dt>Ще пусків</dt><dd id="s-n">–</dd></div>
+      </dl>
+      <div class="two"><button type="button" id="s-next">Інша платформа</button><button type="button" id="s-fire" class="fire" title="F"><b>Пуск</b><span></span></button></div>
+    </div>
+  </section>
+
+  <section id="ctl" aria-label="Керування камерою">
+    <div class="for-eo">
+      <button type="button" id="z-out" aria-label="Зменшити">−</button><output id="z-val">×1</output><button type="button" id="z-in" aria-label="Збільшити">+</button>
+      <button type="button" id="e-ir" title="V" aria-pressed="false">Тепловізор</button>
+      <button type="button" id="e-pol" title="B" aria-pressed="false">Чорне тепло</button>
+      <button type="button" id="e-hold" title="T" aria-pressed="false">Тримати ціль</button>
+    </div>
+    <div class="for-car">
+      <button type="button" id="v-prev" aria-label="Попередня машина">‹</button><output id="v-name"></output><button type="button" id="v-next" aria-label="Наступна машина" title="Q">›</button>
+      <button type="button" id="v-dep" title="E">Розгорнути</button>
+      <button type="button" id="v-in" title="V">Назовні</button>
+      <button type="button" id="v-lamp" title="L" aria-pressed="false">Фари</button>
+      <output id="v-sp"></output>
+    </div>
+    <div class="for-map"><button type="button" data-area="sea">Море</button><button type="button" data-area="city">Місто</button><button type="button" data-area="base">Позиція</button><button type="button" id="m-out" aria-label="Віддалити мапу">−</button><button type="button" id="m-in" aria-label="Наблизити мапу">+</button></div>
+    <div class="for-ext"><button type="button" id="x-prev" aria-label="Попередній об'єкт">Назад</button><output id="x-name"></output><button type="button" id="x-next" aria-label="Наступний об'єкт">Далі</button></div>
+    <div class="for-free"><button type="button" id="f-fwd">Уперед</button><button type="button" id="f-back">Назад</button><output id="f-sp"></output><button type="button" id="f-slow">Повільніше</button><button type="button" id="f-fast">Швидше</button></div>
+  </section>
+
+  <section id="right" aria-label="Обстановка">
+    <div id="targets"><h2>Цілі</h2><p id="t-empty">Небо чисте</p><div id="t-list"></div></div>
+    <div id="batt">
+      <h2>Пускові <button type="button" id="a-auto" aria-pressed="false" title="G">Авторозрахунок</button></h2>
+      <div id="l-list"></div>
+      <div id="plat"><h2>Ворожі платформи</h2><div id="s-list"></div><div class="two"><button type="button" id="b-stozhar" class="fire" title="3"><b>Стожар</b><span></span></button><button type="button" id="b-perel" class="fire" title="4"><b>Перелесник</b><span></span></button></div></div>
+      <h2>Об'єкти під захистом</h2>
+      <div id="p-list"></div>
+    </div>
+  </section>
+
+  <nav id="tabs" aria-label="Екрани пульта">
+    <button type="button" data-tab="radar" aria-pressed="true">Радар</button>
+    <button type="button" data-tab="targets">Цілі</button>
+    <button type="button" data-tab="batt">Пускові</button>
+  </nav>
+
+  <section id="load" class="screen">
+    <div>
+      <h1>Щит над морем</h1>
+      <p id="l-text">Завантажуємо місцевість, техніку й небо</p>
+      <div id="l-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Завантаження"><i></i></div>
+      <p id="l-num"></p>
+    </div>
+  </section>
+
+  <section id="menu" class="screen">
+    <div id="m-side">
+      <h1>Щит над морем</h1>
+      <p class="lead">Симулятор протиповітряної оборони. Радар, оптико-електронна станція, пускові на колесах і двадцять секунд на рішення.</p>
+      <div id="m-list" role="group" aria-label="Місії"></div>
+      <nav id="m-more">
+        <button type="button" data-open="edit">Редактор місій</button>
+        <button type="button" data-open="wiki">Довідник</button>
+        <button type="button" data-open="set">Налаштування</button>
+        <button type="button" data-open="keys">Керування</button>
+        <button type="button" data-open="about">Про гру</button>
+      </nav>
+    </div>
+    <article id="m-brief">
+      <h2 id="b-name"></h2>
+      <p id="b-text"></p>
+      <canvas id="b-map" aria-label="Напрямки нальоту"></canvas>
+      <dl id="b-facts"></dl>
+      <div class="row"><button id="b-go" class="go" type="button">Заступити на вахту</button><label for="b-diff">Складність <select id="b-diff"><option value="easy">Легко</option><option value="normal">Нормально</option><option value="hard">Складно</option></select></label></div>
+    </article>
+  </section>
+
+  <section id="edit" class="screen panel" role="dialog" aria-labelledby="ed-h">
+    <div class="box">
+      <h2 id="ed-h">Редактор місій</h2>
+      <div class="row"><label for="ed-w">Погода й час <select id="ed-w"><option value="morning">Ранок</option><option value="clear">Ясний день</option><option value="sunset">Захід сонця</option><option value="night">Ніч</option><option value="dawn">Світанок</option><option value="storm">Негода</option></select></label>
+        <label for="ed-b">Запас «Беркут-Д» <input id="ed-b" type="number" min="0" max="96" step="4" inputmode="numeric"></label>
+        <label for="ed-s">Запас «Сокіл-М» <input id="ed-s" type="number" min="0" max="96" step="4" inputmode="numeric"></label>
+        <label for="ed-p">Ворожі платформи <select id="ed-p"><option value="0">Немає</option><option value="1">Одна</option><option value="2">Дві</option><option value="3">Три</option></select></label>
+        <label for="ed-h">Ударні ракети <input id="ed-h" type="number" min="0" max="24" step="2" inputmode="numeric"></label></div>
+      <div id="ed-list"></div>
+      <div class="row"><button type="button" id="ed-add">Додати хвилю</button><button type="button" id="ed-rnd">Випадковий наліт</button><button type="button" id="ed-undo" disabled>Скасувати зміну</button></div>
+      <div class="row end"><button type="button" class="back">До меню</button><button type="button" id="ed-go" class="go">Почати</button></div>
+    </div>
+  </section>
+
+  <section id="wiki" class="screen" role="dialog" aria-label="Довідник">
+    <div class="box"><h2 id="w-name"></h2><p id="w-cls"></p><p id="w-text"></p><dl id="w-facts"></dl><div id="w-list"></div><div class="row end"><button type="button" class="back">До меню</button></div></div>
+  </section>
+
+  <section id="set" class="screen panel" role="dialog" aria-labelledby="st-h">
+    <div class="box small">
+      <h2 id="st-h">Налаштування</h2>
+      <label class="line" for="s-q"><span>Якість графіки</span><select id="s-q"><option value="low">Низька</option><option value="medium">Середня</option><option value="high">Висока</option><option value="ultra">Ультра</option></select></label>
+      <p id="s-note" class="note" hidden>Нова якість запрацює після перезавантаження. <button type="button" id="s-reload">Перезавантажити</button></p>
+      <label class="line" for="s-res"><span>Роздільність картинки</span><select id="s-res"><option value="0">Автоматична</option><option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1">100 %</option><option value="1.5">150 %</option></select></label>
+      <label class="line" for="s-vol"><span>Гучність</span><input id="s-vol" type="range" min="0" max="100" step="5"></label>
+      <label class="line" for="s-sens"><span>Чутливість миші</span><input id="s-sens" type="range" min="25" max="250" step="5"></label>
+      <label class="line" for="s-voice"><span>Голос чергового</span><input id="s-voice" type="checkbox"></label>
+      <label class="line" for="s-lab"><span>Підписи цілей на зовнішніх камерах</span><input id="s-lab" type="checkbox"></label>
+      <label class="line" for="s-shk"><span>Тремтіння камери від вибухів</span><input id="s-shk" type="checkbox"></label>
+      <p id="s-info" class="note"></p>
+      <div class="row end"><button type="button" class="back">Готово</button></div>
+    </div>
+  </section>
+
+  <section id="keys" class="screen panel" role="dialog" aria-labelledby="k-h">
+    <div class="box"><h2 id="k-h">Керування</h2><dl id="k-list"></dl><p class="note">Клавіші не залежать від розкладки. На телефоні тягніть картинку пальцем, а зводячи два пальці, змінюйте збільшення.</p><div class="row end"><button type="button" class="back">Зрозуміло</button></div></div>
+  </section>
+
+  <section id="about" class="screen panel" role="dialog" aria-labelledby="ab-h">
+    <div class="box small"><h2 id="ab-h">Про гру</h2>
+      <p>Ракети, машини, радар, платформи та назви місць вигадані. Політ спрощено, швидкості й шанси підібрано для цікавої гри, тож висновків про справжню зброю з неї робити не варто.</p>
+      <p>Рельєф, знімки й забудова справжні. Світло в атмосфері, хмари, дим і вибухи рахує графічний рушій гри.</p>
+      <h3>Дані та бібліотеки</h3>
+      <ul>
+        <li>Містить змінені дані Copernicus Sentinel за 2023 рік</li>
+        <li>Sentinel-2 cloudless 2016, EOX IT Services GmbH, CC BY 4.0</li>
+        <li>Висоти: Terrain Tiles, Mapzen та AWS Open Data</li>
+        <li>Покрив землі: ESA WorldCover 2021, CC BY 4.0</li>
+        <li>Будівлі та дороги: © учасники OpenStreetMap, ODbL</li>
+        <li>Дерева й фактури: Poly Haven, CC0</li>
+        <li>Тривимірна графіка: three.js, ліцензія MIT</li>
+      </ul>
+      <div class="row end"><button type="button" class="back">Закрити</button></div></div>
+  </section>
+
+  <section id="stop" class="screen panel" role="dialog" aria-labelledby="sp-h">
+    <div class="box tiny"><h2 id="sp-h">Пауза</h2>
+      <button type="button" id="p-go" class="go">Продовжити</button><button type="button" id="p-again">Почати спочатку</button><button type="button" data-open="keys">Керування</button><button type="button" data-open="set">Налаштування</button><button type="button" id="p-full">На весь екран</button><button type="button" id="p-quit">До головного меню</button></div>
+  </section>
+
+  <section id="end" class="screen" role="dialog" aria-labelledby="e-h">
+    <div class="box"><p id="e-grade"></p><h2 id="e-h"></h2><p id="e-text"></p><dl id="e-stats"></dl><div id="e-places"></div><div class="row end"><button type="button" id="e-menu">До меню</button><button type="button" id="e-again">Ще раз</button><button type="button" id="e-next" class="go">Наступна місія</button></div></div>
+  </section>
+
+  <section id="fail" class="screen panel" role="alert"><div class="box small"><h2>Гра не запустилася</h2><p id="f-text"></p><div class="row"><button type="button" id="f-again" class="go">Спробувати ще раз</button><button type="button" id="f-low">Запустити на низькій якості</button></div></div></section>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
