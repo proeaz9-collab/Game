@@ -8,6 +8,16 @@ cp -r default.project.json client server "$tmp"
 cd "$tmp"
 cat >> client/Shield.client.luau <<'LUA'
 task.defer(function()
+ input("page2") assert(dialog==2)
+ input("ButtonL1") assert(dialog==3)
+ input("DPadRight") assert(UI.options[1]==4)
+ input("ButtonB") assert(not dialog)
+ input("page1") assert(choices[1]==10)
+ input("R") input("R") input("R") assert(Editor.page==4)
+ input("change1") assert(Editor.make().ammo.berkut==33)
+ input("U") assert(Editor.make().ammo.berkut==32)
+ input("Y") assert(#Editor.make().waves>0)
+ input("U") input("pick1")
  input("DPadLeft")
  assert(choices[1]==10)
  input("ButtonA")

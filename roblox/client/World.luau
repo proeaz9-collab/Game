@@ -1,3 +1,4 @@
+local Horizon=require(script.Parent.Horizon)
 local Sim=require(script.Parent.Simulation)
 local L=game:GetService("Lighting")
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
@@ -124,9 +125,11 @@ task.spawn(function()
   end
   M.base(folder)
   M.preload()
+  W.loaded=true
   print("MDL1 ready",#M.resources)
   Land.load(folder)
   print("Coast ready")
+  task.spawn(function() local built,reason=pcall(Horizon.load,folder) if not built then warn("Sky fallback",reason) else print("Sky ready") end end)
   plain:Destroy() strip:Destroy()
   for _,p in ipairs(flat) do p:Destroy() end
   box(1270,-3,0,700,6,3000,rgb(120,133,75),Enum.Material.Grass)
@@ -141,6 +144,14 @@ task.spawn(function()
  end)
  if not ok then warn("MDL1 fallback",err) end
 end)
+local headlights={}
+for i=1,6 do
+ local source=box(0,-20,0,.1,.1,.1,light)
+ source.Transparency=1
+ local lamp=Instance.new("SpotLight",source)
+ lamp.Range=60 lamp.Brightness=5 lamp.Angle=72 lamp.Enabled=false
+ headlights[i]=source
+end
 local cc=Instance.new("ColorCorrectionEffect",L)
 local clouds=Instance.new("Clouds",workspace.Terrain)
 L.Brightness=2.3 L.GlobalShadows=true L.OutdoorAmbient=rgb(132,143,158)
@@ -149,7 +160,8 @@ local goal=part(folder,V(.25,11,11),C(0,-30,0),rgb(65,255,192),neon,Enum.PartTyp
 goal.Transparency=.33
 local objects={}
 local function item(x)
- local original=(x.site or x.start) and M.actor(x)
+ local original=W.loaded and (x.site or x.start) and M.actor(x)
+ x.provisional=not W.loaded and (x.site or x.start~=nil)
  local m=original or model(x.name or "Flight")
  if original then
   m.Parent=folder
@@ -181,6 +193,7 @@ local function item(x)
  return m
 end
 function W.weather(env)
+ W.env=env
  L.ClockTime=env.hour
  L.Ambient=rgb(98,105,122)
  L.OutdoorAmbient=(env.hour>18 or env.hour<6) and rgb(120,132,154) or rgb(158,165,168)
@@ -188,30 +201,52 @@ function W.weather(env)
  L.FogColor=env.hour<5 and rgb(45,57,79) or rgb(195,206,209)
 end
 function W.render(s,thermal,inside)
+ Horizon.render(workspace.CurrentCamera,s.t,W.env,W.options[1])
  if M.ant then
   mast.Transparency=1 dish.Transparency=1
   M.ant:PivotTo(M.post*A(0,s.t*1.5,0))
  end
  goal.CFrame=C(s.lesson==1 and (s.goal+V(0,.4,0)) or V(0,-30,0))*A(0,0,math.pi/2)
+ if W.options then
+  L.GlobalShadows=W.options[1]>=2
+  clouds.Enabled=W.options[1]>=3
+  L.FogEnd=({1900,3000,5200,9200})[W.options[1]]
+ end
  cc.Saturation=thermal and -1 or .08
- cc.Contrast=thermal and .6 or .06
+ cc.Contrast=thermal and (s.black and -1 or .6) or .06
  cc.Brightness=thermal and .14 or 0
  dish.CFrame=C(-39,19,94)*A(0,s.t*1.5,0)
  for i,c in ipairs(s.cars) do
-  local cf=C(c.pos+V(0,Land.y(c.pos.X,c.pos.Z),0))*A(0,-math.rad(c.az),0)
+  local cf=C(c.pos+V(0,Land.y(c.pos.X,c.pos.Z),0))*A(0,-math.rad(c.az),0)*A(0,0,c.roll)
   c.cf=cf
+  headlights[i].CFrame=cf*C(0,1.8,c.heavy and -11 or -8.6)
+  headlights[i].SpotLight.Enabled=c.lamps==true
   local v=cars[i]
   local hide=inside and i==s.car and W.cab~=nil
-  if v.hidden~=hide or v.last~=cf or v.r~=c.ready then
+  local f=math.clamp((c.dep-.24)/.76,0,1)
+  f=f*f*(3-2*f)
+  if v.hidden~=hide or v.last~=cf or v.r~=c.dep then
    v.hidden=hide
    if v.hinge then
     v.body:PivotTo(hide and C(0,-250,0) or cf)
-    v.rack:PivotTo(cf*C(v.hinge)*A(c.ready and 0 or -math.pi/2,0,0))
+    v.rack:PivotTo(cf*C(v.hinge)*A((f-1)*math.pi/2,0,0))
    else
    v.body:PivotTo(cf*C(0,1.8,0))
-   v.rack:PivotTo(cf*C(0,3,7)*A(c.ready and 1.13 or 0,0,0)*C(0,0,-5))
+   v.rack:PivotTo(cf*C(0,3,7)*A(f*1.13,0,0)*C(0,0,-5))
    end
-   v.last=cf v.r=c.ready
+   v.last=cf v.r=c.dep
+   if v.hinge and not hide then
+    if not v.wheels then
+     v.wheels={}
+     for _,part in ipairs(v.body:GetChildren()) do
+      if part.Name=="truck.wheel" then table.insert(v.wheels,{part,cf:ToObjectSpace(part.CFrame)}) end
+     end
+    end
+    for _,wheel in ipairs(v.wheels) do
+     local offset=wheel[2]
+     wheel[1].CFrame=cf*C(offset.Position)*A(-c.angle,offset.Z<0 and -c.steer or 0,0)*offset.Rotation
+    end
+   end
   end
  end
  if W.cab then
@@ -222,6 +257,10 @@ function W.render(s,thermal,inside)
  for _,list in ipairs({s.targets,s.shots,s.effects}) do
   for _,x in ipairs(list) do
    live[x]=true
+   if W.loaded and x.provisional and objects[x] then
+    objects[x]:Destroy()
+    objects[x]=nil
+   end
    local m=objects[x] or item(x)
    local delta=x.pos-(x.prev or x.pos)
    if delta.Magnitude>.001 then x.dir=delta.Unit end

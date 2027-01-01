@@ -6,7 +6,27 @@ local skies={"clear","morning","sunset","night","dawn","storm"}
 local labels={"День","Ранок","Захід","Ніч","Світанок","Негода"}
 local rows={{1,4,2,5,290,0},{2,2,5,55,310,0}}
 local index,sky,platforms=1,1,0
+local history={}
+local ammo={32,48,6,4}
+local function snapshot()
+ local copy={}
+ for i,r in ipairs(rows) do copy[i]=table.clone(r) end
+ table.insert(history,{copy,index,sky,platforms,table.clone(ammo)})
+ if #history>30 then table.remove(history,1) end
+end
+function E.undo()
+ if #history>0 then rows,index,sky,platforms,ammo=table.unpack(table.remove(history)) end
+end
+function E.random()
+ snapshot()
+ rows={} index=1
+ for _,w in ipairs(require(script.Parent.Raids)(math.random(5,16),5,{})) do
+  table.insert(rows,{table.find(types,w.k),w.n,table.find(places,w.to),math.round(w.t),w.az,0})
+ end
+end
 function E.change(row,step)
+ snapshot()
+ if E.page==4 then ammo[row]=math.clamp(ammo[row]+step,0,99) return end
  local w=rows[index]
  local function cycle(v,n) return (v-1+step)%n+1 end
  if E.page==1 then
@@ -28,11 +48,12 @@ end
 function E.labels()
  local w=rows[index]
  if E.page==2 then return {"Хвиля "..index.." / "..#rows,"Видалити   |   Додати",D.PLACES[places[w[3]]].name,"Початок  "..w[4].." с"} end
+ if E.page==4 then return {"Беркут-Д ×"..ammo[1],"Сокіл-М ×"..ammo[2],"Стожар ×"..ammo[3],"Перелесник ×"..ammo[4]} end
  if E.page==3 then return {"Напрям  "..w[5].."°","Платформа  "..math.min(platforms,w[6]),labels[sky],"Платформ  "..platforms} end
  return {nil,nil,D.KINDS[types[w[1]]].name,"У групі  "..w[2]}
 end
 function E.make()
- local m={id="custom",name="Власна місія",sub="Редактор  "..E.page.." / 3",brief="R або R1 — наступна сторінка. Налаштуйте хвилі, об’єкти, час, погоду й платформи. На другій сторінці натисніть → для додавання хвилі або ← для видалення. Платформа 0 означає старт у повітрі.",env=D.WEATHER[skies[sky]],ammo={berkut=32,sokil=48,stozhar=6,perel=4},waves={},sites={}}
+ local m={id="custom",name="Власна місія",sub="Редактор  "..E.page.." / 4",brief="R або R1 — наступна сторінка. Налаштуйте хвилі, об’єкти, час, погоду й платформи. На другій сторінці натисніть → для додавання хвилі або ← для видалення. Платформа 0 означає старт у повітрі.",env=D.WEATHER[skies[sky]],ammo={berkut=ammo[1],sokil=ammo[2],stozhar=ammo[3],perel=ammo[4]},waves={},sites={}}
  for i=1,platforms do table.insert(m.sites,D.MISSIONS[5].sites[i]) end
  for _,r in ipairs(rows) do
   local site=m.sites[math.min(platforms,r[6])]

@@ -11,7 +11,8 @@ local blast=sound("impact_water.mp3",.7,.55)
 local ping=sound("electronicpingshort.wav",.22,1.3)
 local motor=sound("action_swim.mp3",.12,.55,true)
 local lastShot,lastBlast,lastTarget
-return {update=function(s,mute)
+return {update=function(s,mute,volume)
+ launch.Volume=.45*volume blast.Volume=.7*volume ping.Volume=.22*volume motor.Volume=.12*volume
  local shot=s.shots[#s.shots]
  local hit=s.effects[#s.effects]
  if not mute then

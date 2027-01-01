@@ -1,218 +1,445 @@
 local D=require(script.Parent.Data)
 local Sim=require(script.Parent.Simulation)
+local Guide=require(script.Parent.Guide)
+local art=require(script.Parent.Artwork)
+local ui={options={3,4,3,2,2},best={},scores={},range=3}
 local gui=Instance.new("ScreenGui")
 gui.Name="ShieldHUD" gui.IgnoreGuiInset=true gui.ResetOnSpawn=false gui.DisplayOrder=10
 gui.Parent=game.Players.LocalPlayer:WaitForChild("PlayerGui")
 local rgb,o=Color3.fromRGB,UDim2.fromOffset
-local navy,blue,muted,white,gold,aqua,red=rgb(10,22,31),rgb(22,44,54),rgb(162,185,193),rgb(244,248,244),rgb(255,188,78),rgb(87,228,199),rgb(255,113,92)
-local function panel(parent,x,y,w,h,color,alpha)
- local p=Instance.new("Frame")
- p.Position=o(x,y) p.Size=o(w,h) p.BackgroundColor3=color or navy
- p.BackgroundTransparency=alpha or 0 p.BorderSizePixel=0 p.Parent=parent
+local ink,paper,dim,slate,line,btn,blue,red,green,orange=rgb(16,24,28),rgb(230,235,234),rgb(163,176,180),rgb(24,34,38),rgb(50,64,69),rgb(38,53,60),rgb(125,180,211),rgb(232,116,90),rgb(140,191,143),rgb(216,181,102)
+local function obj(kind,root,x,y,w,h,c)
+ local p=Instance.new(kind)
+ p.Position=o(x,y) p.Size=o(w,h) p.BorderSizePixel=0
+ p.BackgroundColor3=c or ink p.BackgroundTransparency=c and 0 or 1
+ p.Parent=root
  return p
 end
-local function text(parent,x,y,w,h,sz,col,str,center,bold)
- local l=Instance.new("TextLabel")
- l.Position=o(x,y) l.Size=o(w,h) l.BackgroundTransparency=1 l.BorderSizePixel=0
- l.Text=str or "" l.TextSize=sz l.TextColor3=col or white
- l.Font=bold and Enum.Font.GothamBold or Enum.Font.GothamMedium
- l.TextXAlignment=center and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
- l.Parent=parent return l
+local function box(...) return obj("Frame",...) end
+local function txt(root,x,y,w,h,msg,size,color,bold,align,action)
+ local t=obj(action and "TextButton" or "TextLabel",root,x,y,w,h)
+ t.Text=msg t.TextSize=size or 16 t.TextColor3=color or paper
+ t.Font=bold and Enum.Font.RobotoCondensed or Enum.Font.Roboto
+ t.TextXAlignment=align or Enum.TextXAlignment.Left
+ if action then
+  t.Selectable=false
+  t.Activated:Connect(function() if ui.dispatch then ui.dispatch(action) end end)
+ end
+ return t
 end
-local base=panel(gui,0,0,1280,720,navy,1)
+local mid,right=Enum.TextXAlignment.Center,Enum.TextXAlignment.Right
+local function button(root,x,y,w,h,msg,action,sz)
+ local t=txt(root,x,y,w,h,msg,sz or 16,paper,false,mid,action)
+ t.BackgroundColor3=btn t.BackgroundTransparency=0
+ local edge=Instance.new("UIStroke",t)
+ edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border edge.Color=line
+ Instance.new("UICorner",t).CornerRadius=UDim.new(0,3)
+ return t
+end
+local function style(t,on)
+ t.BackgroundColor3=on and paper or btn t.TextColor3=on and ink or paper
+end
+local base=box(gui,0,0,1280,720)
 base.AnchorPoint=Vector2.new(.5,.5) base.Position=UDim2.fromScale(.5,.5)
 local scale=Instance.new("UIScale",base)
-local ui={}
-function ui.size(size)
- scale.Scale=math.min(size.X/1280,size.Y/720)
+function ui.size(size) scale.Scale=math.min(size.X/1280,size.Y/720) end
+local home=box(base,0,0,1280,720)
+local sky=obj("ImageLabel",home,0,0,1280,720)
+art(sky,"Backdrop")
+function ui.backdrop(t)
+ sky.ImageTransparency=math.clamp((t-7)/2,0,1)
 end
-local menu=panel(base,0,0,514,720,navy,.035)
-panel(menu,0,0,514,6,gold)
-text(menu,40,60,410,22,15,aqua,"КОМАНДНИЙ ПУНКТ     /     01")
-text(menu,38,88,460,56,44,white,"ЩИТ НАД МОРЕМ",false,true)
-local mission=text(menu,40,165,440,38,27,gold,"",false,true)
-local subtitle=text(menu,40,207,430,25,16,muted)
-local brief=text(menu,40,244,428,149,19,white)
-brief.TextWrapped=true brief.TextYAlignment=Enum.TextYAlignment.Top
+local shade=box(home,0,0,1280,720,rgb(10,16,19))
+local grad=Instance.new("UIGradient",shade)
+grad.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.12),NumberSequenceKeypoint.new(.34,.32),NumberSequenceKeypoint.new(.66,.94),NumberSequenceKeypoint.new(1,.94)})
+txt(home,51,42,480,60,"Щит над морем",50,paper,true)
+local lead=txt(home,52,93,392,65,"Симулятор протиповітряної оборони. Радар, оптико-електронна станція, пускові на колесах і двадцять секунд на рішення.",17)
+lead.TextWrapped=true
 local rows={}
+for i=1,9 do
+ local m=D.MISSIONS[i]
+ local y=168+(i-1)*44
+ box(home,51,y,390,1,line)
+ local p=button(home,51,y,390,44,"","pick"..i)
+ local n=txt(p,12,0,260,44,m and m.name or "Нескінченна вахта",21,paper,true)
+ local sub=txt(p,248,0,130,44,m and m.sub or "без кінця",15,dim,false,right)
+ rows[i]={p,n,sub}
+end
+local nav={}
+for i,v in ipairs({{"Редактор місій",51,585,126},{"Довідник",183,585,98},{"Налаштування",286,585,144},{"Керування",51,631,102},{"Про гру",162,631,90}}) do
+ local b=button(home,v[2],v[3],v[4],36,v[1],"page"..i,16)
+ b.BackgroundTransparency=.76 nav[i]=b
+end
+txt(home,52,679,458,25,"← →  Місія      ↑ ↓  Параметри      Enter / ✕  Почати",14,dim)
+local card=box(home,811,151,430,547,ink)
+card.BackgroundTransparency=.1
+Instance.new("UICorner",card).CornerRadius=UDim.new(0,5)
+local name=txt(card,22,13,386,37,"",28,paper,true)
+local brief=txt(card,22,57,386,101,"",17)
+brief.TextWrapped=true brief.TextYAlignment=Enum.TextYAlignment.Top
+local map=obj("ImageLabel",card,22,160,384,192)
+local facts={}
+for i,key in ipairs({"Очікуємо","Боєкомплект","Платформи","Небо"}) do
+ local y=359+(i-1)*24
+ txt(card,22,y,100,24,key,14,dim)
+ facts[i]=txt(card,112,y,294,24,"",15,paper,false,right)
+end
+local go=button(card,22,474,198,49,"Заступити на вахту","Return",19)
+style(go,true)
+local diff=button(card,257,487,151,36,"","change2")
+txt(card,257,459,151,24,"Складність",15,dim)
+local change=button(home,490,642,273,40,"","change1")
+local editor=box(home,485,132,304,493,slate)
+txt(editor,14,12,276,42,"Редактор місій",24,paper,true)
+local ed={}
 for i=1,4 do
- local p=panel(menu,38,397+(i-1)*52,434,46,blue)
- rows[i]=text(p,12,0,410,46,18,white,"",true,true)
+ local y=60+(i-1)*61
+ button(editor,12,y,35,46,"‹","less"..i,24)
+ ed[i]=button(editor,49,y,206,46,"","change"..i)
+ button(editor,257,y,35,46,"›","change"..i,24)
 end
-text(menu,40,618,445,24,15,muted,"↑ ↓   Рядок      ← →   Змінити      •      D-pad")
-text(menu,40,650,445,24,16,white,"Enter  /  ✕     Почати вахту")
-local hud=panel(base,0,0,1280,720,navy,1)
-local cab=panel(hud,0,0,1280,720,navy,1)
-local frame=rgb(23,27,28)
-panel(cab,0,0,1280,48,frame)
-panel(cab,0,490,1280,230,frame)
-panel(cab,0,472,1280,22,navy)
-for _,i in ipairs({0,1}) do
- local pillar=panel(cab,i==0 and 65 or 1155,-25,60,565,frame)
- pillar.Rotation=i==0 and -17 or 17
+button(editor,12,313,280,37,"Сторінка  •  R / R1","R")
+button(editor,12,357,280,36,"Випадковий наліт  •  Y","Y")
+button(editor,12,400,280,36,"Скасувати зміну  •  U","U")
+button(editor,12,443,280,36,"До меню","pick1")
+local function weather(env)
+ return env.cov>.6 and "Негода" or (env.hour<4.8 or env.hour>21) and "Ніч" or env.hour<7 and "Світанок" or env.hour<10.5 and "Ранок" or env.hour>17.8 and "Захід сонця" or "Ясний день"
 end
-panel(cab,866,25,34,460,frame).Rotation=8
-panel(cab,334,432,290,7,frame).Rotation=-3
-panel(cab,445,450,295,6,frame).Rotation=11
-local dash=panel(cab,460,377,360,87,navy,.06)
-local speed=text(dash,0,2,360,45,28,aqua,"",true,true)
-local dial=text(dash,0,48,360,30,16,muted,"",true)
-local title=panel(hud,30,58,345,74,navy,.1)
-local name=text(title,16,6,326,32,22,white,"",false,true)
-local stats=text(title,16,39,325,26,15,aqua)
-local camera=text(hud,403,59,474,33,17,white,"",true,true)
-camera.BackgroundTransparency=.18 camera.BackgroundColor3=navy
-local right=panel(hud,910,58,340,158,navy,.07)
-local target=text(right,14,8,310,34,23,gold,"",false,true)
-local dest=text(right,14,44,310,26,16,white)
-local status=text(right,14,74,310,25,16,aqua)
-local meter=panel(right,14,104,310,5,blue)
-local bar=panel(meter,0,0,1,5,aqua)
-local vehicle=text(right,14,116,320,31,16,white)
-local reticle=text(hud,614,336,52,48,32,white,"+",true)
-local marker=text(hud,0,0,150,35,18,gold,"",true,true)
-marker.TextStrokeTransparency=.3
-local hint=text(hud,303,463,674,60,18,white,"",true,true)
-hint.TextWrapped=true hint.BackgroundColor3=navy hint.BackgroundTransparency=.12
-local guns={}
-for i=1,4 do
- local p=panel(hud,304+(i-1)*236,542,228,56,navy,.08)
- guns[i]=text(p,4,0,220,56,17,white,"",true,true)
+local function fit(t,msg,w,sz)
+ t.Text=msg
+ t.TextSize=math.clamp(math.floor(w*1.85/math.max(1,utf8.len(msg))),11,sz)
 end
-local keys=panel(hud,304,606,936,65,navy,.08)
-local help=text(keys,10,0,916,65,16,muted,"",true)
-help.TextWrapped=true
-local radar=panel(hud,30,416,250,255,navy,.06)
-local map=panel(radar,10,30,230,215,blue,.4)
-map.ClipsDescendants=true
-local radarTitle=text(radar,10,2,228,25,15,aqua,"РАДАР     /     ПН ↑")
-for i=1,7 do
- for _,vert in ipairs({true,false}) do
-  local line=panel(map,0,0,1,1,aqua,.84)
-  line.Position=UDim2.fromScale(vert and i/8 or 0,vert and 0 or i/8)
-  line.Size=vert and UDim2.new(0,1,1,0) or UDim2.new(1,0,0,1)
- end
-end
-for i=1,3 do
- local ring=panel(map,0,0,1,1,blue,1)
- ring.AnchorPoint=Vector2.new(.5,.5) ring.Position=UDim2.fromScale(.5,.5)
- ring.Size=UDim2.fromScale(.3*i,.3*i)
- Instance.new("UICorner",ring).CornerRadius=UDim.new(1,0)
- local stroke=Instance.new("UIStroke",ring) stroke.Color=aqua stroke.Transparency=.66
-end
-local sweep=panel(map,0,0,2,1,aqua,.25)
-sweep.AnchorPoint=Vector2.new(.5,1)
-sweep.Position=UDim2.fromScale(.5,.5)
-sweep.Size=UDim2.new(0,2,.45,0)
-local blips={}
-local used=0
-local function dot(x,z,col,str,size)
- used+=1
- local b=blips[used]
- if not b then b=text(map,0,0,146,24,15,col,"",true,true) b.AnchorPoint=Vector2.new(.5,.5) blips[used]=b end
- b.Position=UDim2.fromScale(.5+x/6800,.5+z/6800)
- b.Visible=true b.TextColor3=col b.Text=str b.TextSize=size or 15
-end
-local credit=text(menu,40,686,460,26,12,muted,"Copernicus Sentinel 2023 · EOX · Mapzen · © OpenStreetMap")
-local readout=text(hud,392,614,496,44,19,aqua,"",true,true)
-readout.BackgroundColor3=navy readout.BackgroundTransparency=.1
-local pause=panel(base,368,232,544,246,navy,.015)
-panel(pause,0,0,544,5,gold)
-local result=text(pause,0,26,544,56,32,gold,"",true,true)
-local summary=text(pause,0,94,544,43,18,white,"",true)
-local resume=text(pause,0,162,544,48,17,aqua,"",true)
 function ui.menu(m,values,row,idx)
- menu.Visible=true hud.Visible=false pause.Visible=false
- mission.Text=m.name
- subtitle.Text=string.format("%02d  /  10      •      %s",idx,m.sub)
- brief.Text=m.brief
- for i,l in ipairs(rows) do
-  l.Text="‹     "..values[i].."     ›"
-  l.Parent.BackgroundColor3=i==row and gold or blue
-  l.TextColor3=i==row and navy or white
+ home.Visible=true ui.hud.Visible=false ui.pause.Visible=false
+ editor.Visible=idx==10
+ for i,r in ipairs(rows) do
+  r[1].BackgroundTransparency=i==idx and 0 or .9 r[1].BackgroundColor3=i==idx and paper or ink
+  r[2].TextColor3=i==idx and ink or paper r[3].TextColor3=i==idx and line or dim
+  if ui.best[i] then r[3].Text=ui.best[i] end
+ end
+ for i,b in ipairs(ed) do b.Text=values[i] style(b,i==row) end
+ name.Text=m.name brief.Text=m.brief
+ brief.TextSize=utf8.len(m.brief)>185 and 14 or 17
+ diff.Text=values[2] style(diff,row==2) diff.Visible=idx~=10
+ change.Visible=idx~=10 and row>2 change.Text="‹   "..values[row].."   ›"
+ if ui.pic~=idx then
+  if idx<=9 then art(map,"Brief"..idx) else art(map,"Radar3") end
+  ui.pic=idx
+ end
+ local tally,arr,ammo,sites={},{},{},{}
+ for _,w in ipairs(m.waves) do tally[w.k]=(tally[w.k] or 0)+(w.n or 1) end
+ for _,k in ipairs({"shershen","stryzh","kometa","gadyuka","blysk"}) do
+  if tally[k] then table.insert(arr,D.KINDS[k].name.." ×"..tally[k]) end
+ end
+ for _,k in ipairs(Sim.keys) do if m.ammo[k] then table.insert(ammo,D.SHOTS[k].name.." ×"..m.ammo[k]) end end
+ for _,v in ipairs(m.sites or {}) do table.insert(sites,v.name) end
+ fit(facts[1],idx==9 and "усі типи цілей" or table.concat(arr,", "),295,15)
+ fit(facts[2],table.concat(ammo,", "),295,15)
+ facts[3].Text=#sites>0 and table.concat(sites,", ") or "—"
+ facts[4].Text=(idx~=10 and values[3]~="Час за сценарієм") and values[3] or weather(m.env)
+end
+local overlay=box(base,0,0,1280,720,ink) overlay.BackgroundTransparency=.22 overlay.Visible=false overlay.ZIndex=8
+local page=box(overlay,302,93,676,534,slate)
+local heading=txt(page,26,17,625,48,"",32,paper,true)
+local body=txt(page,26,82,624,330,"",20)
+body.TextWrapped=true body.TextYAlignment=Enum.TextYAlignment.Top
+local fields={}
+for i=1,5 do fields[i]=button(page,26,82+(i-1)*66,624,52,"","setting"..i,18) end
+local back=button(page,26,454,130,48,"До меню","Backspace")
+local prev=button(page,355,454,130,48,"‹  Назад","Left")
+local nextPage=button(page,494,454,156,48,"Далі  ›","Right")
+local entries=table.clone(Guide.park)
+for _,k in ipairs({"shershen","stryzh","kometa","gadyuka","blysk","blip"}) do table.insert(entries,D.KINDS[k]) end
+for _,k in ipairs(Sim.keys) do table.insert(entries,D.SHOTS[k]) end
+local options={{"Якість графіки","Низька","Середня","Висока","Ультра"},{"Гучність","0 %","25 %","50 %","75 %","100 %"},{"Чутливість миші","50 %","75 %","100 %","125 %","150 %"},{"Підписи цілей","Вимкнено","Увімкнено"},{"Тремтіння камери","Вимкнено","Увімкнено"}}
+function ui.dialog(id,index,step)
+ overlay.Visible=id~=nil
+ if not id then return end
+ heading.Text=nav[id].Text
+ prev.Visible=id==2 nextPage.Visible=id==2 body.Visible=id~=3
+ for i,b in ipairs(fields) do
+  b.Visible=id==3
+  if id==3 and i==index and step then ui.options[i]=(ui.options[i]-1+step)%(#options[i]-1)+1 end
+  b.Text=options[i][1].."      ‹   "..options[i][ui.options[i]+1].."   ›" style(b,i==index)
+ end
+ if id==2 then
+  local j=(index-1)%#entries+1
+  local e=entries[j]
+  body.Text=string.format("%02d / %02d    %s\n\n%s\n\n%s",j,#entries,e.cls or "Техніка",e.name,e.info or "")
+ elseif id==4 then
+  body.Text="F1  ОЕС      F2  Техніка      F3  Місто      F4  Ракета\nF5  Ціль      F6  Вільна      F7  Кіно      F8  Машина\n\nN / R1   Наступна ціль       X / □   Навести ОЕС\nC / △   Супровід     1–4 / R2   Пуск     ← →   Вибір ракети\nWASD / лівий стік   Рух       E / ✕   Розгорнути\nT / ↑   Машина     V / ○   Кабіна або тепловізор\nQ / L1   Камера     M / ↓   Мапа     G / L3   Авторозрахунок\nКоліщатко / L2   Зум      Пробіл / R3   Пауза\nBackspace / ○ на паузі   Меню\n\nУ меню клавіша Tab або L1 відкриває додаткові сторінки."
+ elseif id==5 then
+  body.Text="Ракети, машини, радар, платформи та назви місць вигадані. Політ спрощено, швидкості й шанси підібрано для гри.\n\nЩит над морем · Адаптація для Roblox\n\nЗнімки Copernicus Sentinel 2023, Sentinel-2 cloudless 2016, EOX IT Services GmbH, CC BY 4.0. Висоти Terrain Tiles, Mapzen та AWS Open Data. Дані © учасників OpenStreetMap, ODbL. Повні умови наведено у licenses/DATA.md."
  end
 end
-local function radarUpdate(s,big)
- local w=big and 576 or 250
- radar.Position=big and o(352,84) or o(30,416)
- radar.Size=o(w,w+5) map.Size=o(w-20,w-35)
- local a=math.rad(s.sweep or 0)
- sweep.AnchorPoint=Vector2.new(.5,.5)
- sweep.Rotation=s.sweep or 0
- sweep.Position=UDim2.fromScale(.5+.225*math.sin(a),.5-.225*math.cos(a))
- radarTitle.Text=s.jam and "РАДАР  /  ПЕРЕШКОДИ" or "РАДАР     /     ПН ↑"
- used=0
- dot(0,0,aqua,"+",22)
- for _,k in ipairs(Sim.places) do
-  local p=Sim.locations[k]
-  dot(p.X,p.Z,s.hp[k]<75 and red or aqua,big and tostring(s.hp[k]) or "▪",big and 13 or 10)
- end
- for _,x in ipairs(s.targets) do
-  local sel=x==s.target
-  dot(x.pos.X,x.pos.Z,sel and gold or red,sel and "[•]" or (x.site and "■" or "●"),sel and 21 or 15)
-
- end
- if s.jam then
-  for j=1,10 do dot(math.sin(j*35+math.floor(s.t*4))*3000,math.cos(j*8)*3100,muted,"·") end
- end
- for i=used+1,#blips do blips[i].Visible=false end
+local hud=box(base,0,0,1280,720)
+ui.hud=hud
+local bar=box(hud,0,0,1280,48,slate)
+button(bar,9,6,65,36,"Меню","Space")
+local clock=txt(bar,81,0,54,48,"",18,paper,true)
+local taskName=txt(bar,138,0,117,48,"",13,dim)
+local rates={}
+for i,r in ipairs({"Пауза","1×","2×","4×"}) do
+ rates[i]=button(bar,i==1 and 259 or 325+(i-2)*42,6,i==1 and 64 or 40,36,r,i==1 and "Space" or "rate"..(i-1),15)
 end
-function ui.game(s,cam,mode,big,paused,pad,thermal,interior)
- menu.Visible=false hud.Visible=mode~="КІНО" or paused or s.done~=nil
+local tabs={}
+local cx=465
+for i,a in ipairs({{"ОЕС","F1",2,52},{"Машина","F8",4,78},{"Техніка","F2",1,78},{"Місто","F3",9,65},{"Ракета","F4",6,73},{"Ціль","F5",7,56},{"Вільна","F6",10,73},{"Кіно","F7",11,58},{"Мапа","M",12,65}}) do
+ tabs[a[3]]=button(bar,cx,6,a[4]-1,36,a[1],a[2],15)
+ cx+=a[4]
+end
+local score=txt(bar,1068,0,202,48,"",15,dim,false,right)
+local left=box(hud,0,48,320,672,slate)
+local radar=box(left,0,0,320,390,rgb(12,20,24))
+local disc=obj("ImageLabel",radar,20,54,280,280)
+local function ring(n)
+ local r=box(disc,140-n,140-n,n*2,n*2)
+ Instance.new("UICorner",r).CornerRadius=UDim.new(1,0)
+ local edge=Instance.new("UIStroke",r) edge.Color=dim edge.Transparency=.67
+end
+for i=1,4 do ring(i*35) end
+for i=0,3 do
+ local line=box(disc,140,0,1,280,dim) line.BackgroundTransparency=.76 line.Rotation=i*45
+end
+local rays={}
+for i=1,14 do
+ local v=box(disc,140,70,i==1 and 2 or 5,140,blue)
+ v.AnchorPoint=Vector2.new(.5,.5) v.BackgroundTransparency=i==1 and .3 or .85+i*.01 rays[i]=v
+end
+for _,q in ipairs({{"Пн",160,40},{"Пд",160,346},{"Зх",9,194},{"Сх",310,194}}) do txt(radar,q[2]-10,q[3]-10,20,20,q[1],13,dim,false,mid) end
+local scaleText=txt(radar,12,355,165,30,"",15)
+button(radar,274,302,36,36,"+","LeftBracket")
+button(radar,274,344,36,36,"−","RightBracket")
+local markerPool={}
+local cur=txt(left,12,398,300,32,"",19,paper,true)
+local metrics={}
+for i,n in ipairs({"Дальність","Висота","Швидкість","Удар за"}) do
+ local x,y=12+(i-1)%2*160,429+math.floor((i-1)/2)*23
+ txt(left,x,y,78,22,n,14,dim)
+ metrics[i]=txt(left,x+64,y,76,22,"",14,paper,false,right)
+end
+local status=txt(left,12,477,292,26,"",15,dim)
+local progress=box(box(left,12,505,296,5,line),0,0,0,5,blue)
+local lock=button(left,12,522,144,42,"Супровід","C")
+button(left,164,522,144,42,"Навести ОЕС","X")
+local weapons={}
+local side=box(hud,1011,48,269,672,slate)
+txt(side,12,7,200,30,"Цілі",19,paper,true)
+local empty=txt(side,12,42,240,32,"Небо чисте",16,dim)
+local list=obj("ScrollingFrame",side,8,42,253,144)
+list.ScrollBarThickness=4 list.CanvasSize=o(0,0)
+local targets={}
+box(side,0,190,269,1,line)
+txt(side,12,193,111,41,"Пускові",19,paper,true)
+local auto=button(side,117,198,140,33,"Авторозрахунок","G",15)
+local cars={}
+for i=1,6 do
+ local b=button(side,11,236+(i-1)*26,246,25,"","car"..i,14)
+ b.TextXAlignment=Enum.TextXAlignment.Left b.BackgroundTransparency=.72
+ cars[i]=b
+end
+local stock=txt(side,11,393,250,25,"",13,dim)
+local places={}
+local protected=txt(side,12,420,247,30,"Об’єкти під захистом",18,paper,true)
+for i,k in ipairs({"center","port","power","oil","field","battery"}) do
+ local p=box(side,12,454+(i-1)*27,245,26)
+ txt(p,0,0,119,26,D.PLACES[k].name,14)
+ local meter=box(box(p,121,10,65,5,line),0,0,65,5,green)
+ local hp=txt(p,189,0,56,26,"",14,paper,false,right)
+ places[k]={p,meter,hp,i-1}
+end
+for i,key in ipairs(Sim.keys) do
+ weapons[i]=button(i<3 and left or side,i<3 and 12+(i-1)*152 or 10+(i-3)*126,i<3 and 575 or 423,i<3 and 144 or 121,43,"",({"One","Two","Three","Four"})[i],15)
+end
+local help=txt(left,12,624,298,43,"",14,dim)
+help.TextWrapped=true
+local center=box(hud,320,48,691,620)
+local control=box(hud,320,668,691,52,slate)
+local ctl={}
+for i=1,6 do ctl[i]=button(control,8+(i-1)*113,7,109,38,"","ctl"..i,14) end
+local reticle=box(center,346,310,1,1)
+for _,i in ipairs({-1,1}) do
+ for _,z in ipairs({0,1}) do
+  local r=box(reticle,z==0 and i*76-49 or 0,z==1 and i*48-31 or 0,z==0 and 98 or 1,z==1 and 62 or 1,paper)
+  r.BackgroundTransparency=.25
+ end
+end
+local dial=box(center,134,523,424,76,rgb(7,11,13))
+local speed=txt(dial,15,4,196,42,"",25,paper,true)
+local gear=txt(dial,212,4,191,42,"",17,blue,false,right)
+local rev=box(box(dial,14,51,395,7,line),0,0,1,7,blue)
+local info=txt(center,14,515,270,83,"",16)
+info.TextStrokeTransparency=.35
+local title=txt(center,14,6,660,30,"",17,paper,false,mid)
+title.TextStrokeTransparency=.35
+local cue=txt(center,20,458,651,58,"",17,paper,false,mid)
+cue.TextWrapped=true cue.BackgroundColor3=ink cue.BackgroundTransparency=.22
+local marker=txt(hud,0,0,170,32,"",17,orange,true,mid) marker.TextStrokeTransparency=.2
+local tutorial=box(center,65,386,561,120,paper)
+Instance.new("UICorner",tutorial).CornerRadius=UDim.new(0,5)
+local instruction=txt(tutorial,15,9,531,68,"",18,ink)
+instruction.TextWrapped=true
+local step=txt(tutorial,15,80,282,31,"",14,line)
+local skip=button(tutorial,354,78,192,33,"Пропустити навчання","K",15)
+style(skip,true)
+local full=box(center,0,0,691,620,ink)
+local bigMap=obj("ImageLabel",full,55,20,580,580)
+local pause=box(base,363,208,554,300,slate)
+ui.pause=pause
+local result=txt(pause,0,22,554,55,"",32,paper,true,mid)
+local details=txt(pause,0,87,554,46,"",18,dim,false,mid)
+local resume=button(pause,25,159,504,49,"Продовжити","resume",18) style(resume,true)
+button(pause,25,221,236,45,"Почати спочатку","restart",17)
+button(pause,270,221,259,45,"До головного меню","Backspace",17)
+local function plot(s,big)
+ local range=({20,60,150,300})[ui.range]
+ if ui.drawn~=ui.range then
+  art(disc,"Radar"..ui.range) disc.Visible=true
+  art(bigMap,"Radar"..ui.range) bigMap.Visible=true
+  ui.drawn=ui.range
+ end
+ local used=0
+ scaleText.Text=range.." км"..(s.jam and " • Перешкоди" or "")
+ for i,v in ipairs(rays) do
+  local t=(s.sweep or 0)-2*(i-1)
+  v.Position=o(140+70*math.sin(math.rad(t)),140-70*math.cos(math.rad(t))) v.Rotation=t
+ end
+ local function dot(x,z,col,str,id)
+  if x*x+z*z>range*range then return end
+  for n=1,big and 2 or 1 do
+   used+=1
+   local b=markerPool[used]
+   if not b then
+    b=txt(disc,0,0,32,27,"",18,paper,true,mid,"dot"..used)
+    b.AnchorPoint=Vector2.new(.5,.5) markerPool[used]=b
+   end
+   b.Parent=n==1 and disc or bigMap
+   b.Position=UDim2.fromScale(.5+x/(2*range),.5+z/(2*range))
+   b.TextColor3=col b.Text=str b.Visible=true ui.dots[used]=id
+  end
+ end
+ dot(0,0,blue,"+",0)
+ for i,x in ipairs(s.targets) do
+  local a=x.pos
+  local km=x.site and x.radius or (x.radius or 20)*(1-(x.echo or 0))
+  local unit=a.Magnitude>0 and a.Unit or Vector3.zero
+  local finish=x.to and D.PLACES[x.to]
+  local f=x.site and 0 or x.echo or 0
+  local px=math.sin(math.rad(x.az or 0))*km+(finish and finish.e*f/1000 or 0)
+  local pz=-math.cos(math.rad(x.az or 0))*km-(finish and finish.n*f/1000 or 0)
+  if x.k=="blip" then px=unit.X*km pz=unit.Z*km end
+  if x.site or (x.contact and s.t-x.contact<9) then
+   if finish and x.history then
+    for j=1,#x.history-1,3 do
+     local past=x.history[j]
+     local r=(x.radius or 0)*(1-past)
+     dot(math.sin(math.rad(x.az))*r+finish.e*past/1000,-math.cos(math.rad(x.az))*r-finish.n*past/1000,dim,"·",i)
+    end
+   end
+   dot(px,pz,x==s.target and orange or red,x==s.target and "[•]" or x.site and "■" or "●",i)
+  end
+ end
+ for i=used+1,#markerPool do markerPool[i].Visible=false end
+end
+ui.dots={}
+function ui.game(s,cam,mode,big,paused,pad,thermal,zoom,rate)
+ home.Visible=false hud.Visible=mode~=11 or big or paused or s.done~=nil full.Visible=big
  pause.Visible=paused or s.done~=nil
  if pause.Visible then
   result.Text=s.done and (s.done.."   "..(s.grade or "")) or "Пауза"
-  summary.Text=string.format("Знищено  %d     •     Пропущено  %d     •     %d очок",s.kills,s.hits,s.score)
-  resume.Text=(s.done and "Enter / ✕   Заново" or "Пробіл / ✕   Далі").."       Backspace / ○   Меню"
+  details.Text=string.format("Знищено  %d     •     Пропущено  %d     •     %d очок",s.kills,s.hits,s.score)
+  resume.Text=s.done and "Наступна місія" or "Продовжити"
  end
- name.Text=s.m.name
- stats.Text=string.format("%02d:%02d     /     %d оч.     /     %s",math.floor(s.t/60),math.floor(s.t%60),s.score,s.auto and "АВТО" or "РУЧНИЙ")
- camera.Text=mode..(thermal and "   /   ТЕПЛОВІЗОР" or "")
+ clock.Text=string.format("%d:%02d",math.floor(s.t/60),math.floor(s.t%60))
+ taskName.Text=s.m.name
+ for k,v in pairs(tabs) do style(v,big and k==12 or not big and (k==mode or mode==5 and k==4)) end
+ for i,v in ipairs(rates) do style(v,paused and i==1 or not paused and i==rate+1) end
+ local integrity=0
+ local sea=s.m.sites and #s.m.sites>0
+ for k,row in pairs(places) do
+  local value=s.hp[k]
+  integrity+=value
+  row[1].Position=o(12,454+(sea and 16 or 0)+row[4]*27)
+  row[2].Size=o(.65*value,5) row[2].BackgroundColor3=value<50 and red or green
+  row[3].Text=math.round(value).." %"
+ end
+ protected.Visible=not sea
+ score.Text="Цілість  "..math.round(integrity/6).." %    Очки  "..s.score
  local x=s.target
  local c=s.cars[s.car]
- local cockpit=mode=="КАБІНА" and interior
- readout.Visible=cockpit
- readout.Text=string.format("%03d км/год    /    %03d°    /    %s  ×%d",math.abs(c.speed)*1.7,math.floor(c.az%360),D.SHOTS[Sim.keys[c.type]].name,c.loaded)
- keys.Visible=not cockpit
- for _,l in ipairs(guns) do l.Parent.Visible=not cockpit end
- cab.Visible=mode=="КАБІНА" and not interior
- speed.Text=string.format("%03d  км/год      %03d°",math.abs(c.speed)*1.7,math.floor(c.az%360))
- dial.Text=(c.ready and "P" or c.speed<0 and "R" or "D").."     /     "..D.SHOTS[Sim.keys[s.weapon]].name.."    ×"..(s.ammo[Sim.keys[s.weapon]] or 0)
- target.Text=x and x.name or "Пошук цілей"
- dest.Text=x and (x.site and ("Платформа   •   "..x.hp.." HP") or D.PLACES[x.to].name.."   /   "..math.ceil(x.duration-x.age).." с") or "Сектор під наглядом"
- status.Text=s.tracking and ("Супровід    "..math.floor(100*s.lock).."%") or "Супровід вимкнено"
- bar.Size=o(310*s.lock,5)
- vehicle.Text=string.format("%s %02d   /   %s   /   %03d°",c.heavy and "Віз" or "Щит",s.car,c.ready and "Розгорнуто" or "Рух",math.floor(c.az%360))
- if c.reload then vehicle.Text="Перезаряджання    "..math.max(0,math.ceil(c.reload-s.t)).." с" end
- local msg=s.untilTime>s.t and s.msg or nil
- if not x and #s.queueList>0 and not msg then msg="H / L2    До наступної хвилі" end
- local point=x and x.pos
- if s.lesson==1 then
-  point=s.goal
-  local delta=s.goal-c.pos
-  msg=string.format("Машина 03   •   курс %03d°   •   %d м   •   зупиніться й розгорніть",math.deg(math.atan2(delta.X,-delta.Z))%360,delta.Magnitude/.23)
- elseif s.lesson==2 then msg="Супровід C або △   •   Сокіл-М   /   F або R2"
- elseif s.lesson==3 then msg="Оберіть «Віз» 05 або 06 та вдарте по платформі"
- elseif s.m.tutorial and not msg then
-  msg=not x and "H / L2    До наступної хвилі" or not s.tracking and "X / □   Оптика       C / △   Супровід" or "Супровід від 25% та виконайте пуск  •  1, 2 / R2"
+ local car=mode==4 or mode==5
+ local target=x and not x.site
+ cur.Text=x and x.name or "Ціль не вибрано"
+ metrics[1].Text=x and string.format("%.1f км",(x.radius or 0)*(x.site and 1 or (1-x.age/x.duration))) or "–"
+ metrics[2].Text=target and math.round(x.pos.Y/.23).." м" or "–"
+ metrics[3].Text=target and math.round(D.KINDS[x.k].speed or (x.radius or 0)*1000/x.duration).." м/с" or "–"
+ metrics[4].Text=target and math.ceil(x.duration-x.age).." с" or "–"
+ status.Text=x and x.site and ("Влучань треба   "..x.hp) or s.tracking and "Супровід    "..math.floor(100*s.lock).." %" or "Супровід вимкнено"
+ progress.Size=o(296*s.lock,5)
+ style(lock,s.tracking) style(auto,s.auto)
+ for i,k in ipairs(Sim.keys) do
+  local b=weapons[i]
+  b.Visible=i<3 or sea
+  b.Text=D.SHOTS[k].name.."\n"..(s.ammo[k] or 0).." шт."
+  local active=x and (x.site and i>2 or not x.site and s.lock>=.25 and i<=2)
+  b.BackgroundColor3=active and rgb(181,68,45) or btn
+  b.TextColor3=pad and s.weapon==i and orange or paper
  end
- hint.Visible=msg~=nil and not big hint.Text=msg or ""
+ local reserves={s.ammo.berkut or 0,s.ammo.sokil or 0}
+ for i,v in ipairs(s.cars) do
+  local t=cars[i]
+  if i<=4 then reserves[v.type]-=v.loaded end
+  local ready=v.dep>0 and v.dep<1 and (math.round(v.dep*100).."%") or v.reload and (math.ceil(v.reload-s.t).." с") or not v.ready and "рух" or string.rep("▮",v.loaded)..string.rep("▯",(v.heavy and 1 or 4)-v.loaded)
+  t.Text=string.format("  %s      %s      %s",i>4 and "Віз-"..(i-4) or "ПУ-"..i,D.SHOTS[Sim.keys[v.type]].name,ready)
+  t.TextColor3=s.car==i and blue or paper
+ end
+ stock.Text=string.format("Запас   Беркут-Д %d,  Сокіл-М %d",reserves[1],reserves[2])
+ empty.Visible=#s.targets==0 list.CanvasSize=o(0,#s.targets*35)
+ for i,v in ipairs(s.targets) do
+  if not targets[i] then targets[i]=button(list,1,1+(i-1)*35,243,33,"","target"..i,15) end
+  local b=targets[i]
+  b.Visible=true b.Text=v.name.."     "..(v.site and ("Платформа  "..v.hp) or math.ceil(v.duration-v.age).." с")..(v.locked and "   +" or "")
+  style(b,x==v)
+ end
+ for i=#s.targets+1,#targets do targets[i].Visible=false end
+ local labels=car and {"‹ ПУ", "ПУ "..s.car.."  ›",c.want and "Скласти" or "Розгорнути",mode==4 and "Кабіна" or "Назовні","Фари","Пуск"} or {"−","×"..zoom,"+","Тепловізор","Чорне тепло","Тримати ціль"}
+ if big then labels={"Море","Місто","Позиція","−","+","Закрити"} end
+ for i,b in ipairs(ctl) do b.Text=labels[i] style(b,not big and (car and i==5 and c.lamps or not car and (i==4 and thermal or i==5 and s.black or i==6 and s.hold))) end
+ reticle.Visible=mode==2 and not big
+ local v=cam.CFrame.LookVector
+ info.Text=car and string.format("%03d°    %d км/год\n%s    ×%d",c.az%360,math.abs(c.speed)*3.6,D.SHOTS[Sim.keys[c.type]].name,c.loaded) or mode==2 and string.format("АЗ  %05.1f°    КМ  %.1f°\nПОЛЕ   %.1f°    ×%d\n%s",math.deg(math.atan2(v.X,-v.Z))%360,math.deg(math.asin(v.Y)),cam.FieldOfView,zoom,thermal and "ІЧ" or "ДЕНЬ") or ""
+ dial.Visible=mode==5 and not big
+ if dial.Visible then
+  info.Text=""
+  speed.Text=string.format("%02d км/год    %s",math.abs(c.speed)*3.6,c.dep>0 and "P" or c.gear<0 and "R" or "D"..c.gear)
+  gear.Text=string.format("%d об/хв    •    %03d°",c.rpm,c.az%360)
+  rev.Size=o(395*c.rpm/2400,7)
+ end
+ title.Text=s.untilTime>s.t and s.msg or ""
+ help.Text=pad and "R1 ціль   □ ОЕС   △ супровід   R2 пуск\nL1 вид   ↑ машина   ↓ мапа   R3 пауза" or "N ціль   X ОЕС   C супровід   1–4 пуск\nT машина   E розгорнути   H до хвилі"
+ local point=x and x.pos
+ cue.Visible=s.lesson==1
+ if s.lesson==1 then
+  point=s.goal local d=point-c.pos
+  cue.Text=string.format("ПУ-3    •    курс %03d°    •    %d м",math.deg(math.atan2(d.X,-d.Z))%360,d.Magnitude/.23)
+ end
  marker.Visible=false
- if point and not big then
+ if point and not big and ui.options[4]==2 then
   local p,ok=cam:WorldToViewportPoint(point)
-  if ok then
-   marker.Position=o(p.X/scale.Scale-(cam.ViewportSize.X/scale.Scale-1280)/2-75,p.Y/scale.Scale-(cam.ViewportSize.Y/scale.Scale-720)/2-18)
-   marker.Text=s.lesson==1 and "↓ ПОЗИЦІЯ" or "[        ]"
-   marker.Visible=true
+  local px=(p.X-cam.ViewportSize.X/2)/scale.Scale+640
+  local py=(p.Y-cam.ViewportSize.Y/2)/scale.Scale+360
+  if ok and px>348 and px<980 and py>74 and py<631 then
+   marker.Position=o(px-85,py-16) marker.Text=s.lesson==1 and "↓ ПОЗИЦІЯ" or "[      ]" marker.Visible=true
   end
  end
- for i,l in ipairs(guns) do
-  local k=Sim.keys[i]
-  l.Text=i.."   "..D.SHOTS[k].name.."   ×"..(s.ammo[k] or 0)
-  l.Parent.BackgroundColor3=s.weapon==i and gold or navy
-  l.TextColor3=s.weapon==i and navy or white
+ local lesson=Guide[s.m.id]
+ tutorial.Visible=lesson~=nil and not s.skipTips and not big and not s.done
+ if tutorial.Visible then
+  local j=s.tip or 1
+  instruction.Text=lesson[j] or ""
+  step.Text=j.." з "..#lesson.."     •     K / R1 + L1"
+  tutorial.Position=o(65,s.lesson==1 and 316 or 386)
  end
- help.Text=pad and "R1 ціль    L1 камера    □ оптика    △ супровід    ← → ракета    R2 пуск    L2 зум\n↑ машина    ↓ мапа    ✕ розгорнути    ○ вид    L3 авто    R3 пауза" or "N ціль    X оптика    C супровід    1–4 пуск    M мапа    F1–F8 камери    V вид    G авто    Пробіл пауза\nWASD рух    T машина    E розгорнути    F пуск з машини    Z зум    Backspace меню"
- radarUpdate(s,big)
+ plot(s,big)
 end
 return ui

@@ -44,6 +44,8 @@ function L.load(parent)
    if i>0 and j>0 then tri(n-42,n-1,n-41) tri(n-1,n,n-41) end
   end
  end
+ local fixed=A:CreateEditableMeshAsync(Content.fromObject(mesh),{FixedSize=true})
+ if fixed then mesh:Destroy() mesh=fixed end
  local surface=A:CreateMeshPartAsync(Content.fromObject(mesh))
  surface.Anchored=true surface.CanCollide=false surface.CanQuery=false
  surface.TextureContent=Content.fromObject(im)

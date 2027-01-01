@@ -9,10 +9,14 @@ for _,m in ipairs(D.MISSIONS) do
   assert(not c.ready)
   local delta=s.goal-c.pos
   c.az=math.deg(math.atan2(delta.X,-delta.Z))
-  for i=1,math.floor(delta.Magnitude/.46) do s:step(.01,1,0) end
-  for i=1,180 do s:step(.01,0,0) end
+  for i=1,12000 do
+   if (s.goal-c.pos).Magnitude<=c.speed*c.speed/5.8*.23+.2 then break end
+   s:step(.01,1,0)
+  end
+  for i=1,900 do s:step(.01,0,0) end
+  assert(c.speed==0 and c.gear>=1)
   s:deploy()
-  s:step(.01,0,0)
+  for i=1,100 do s:step(.1,0,0) end
   assert(s.lesson==2,"drive failed")
  end
  s.auto=true

@@ -1,5 +1,6 @@
 -- Local single-player game. Positions are compressed for the Roblox scene.
 local D = require(script.Parent.Data)
+local Drive=require(script.Parent.Drive)
 local S = {}
 S.__index = S
 local V = Vector3.new
@@ -26,15 +27,21 @@ function S:queue(w)
   table.insert(self.queueList,{w=w,t=w.t+(i-1)*(w.gap or 4),offset=(i-(1+(w.n or 1))/2)*(w.sp or 180)*.018})
  end
 end
+local raid=require(script.Parent.Raids)
 function S:raid()
  self.round+=1
- local pool={"shershen","stryzh","kometa","gadyuka","blysk"}
- for j=1,math.min(16,2+self.round) do
-  local k=pool[math.random(math.min(5,1+self.round))]
-  self:queue({k=k,az=math.random(260,345),t=self.t+j*5,to=S.places[math.random(6)],r=k=="shershen" and 12 or 55,blips=k=="gadyuka" and 2 or nil})
+ local nextTime=self.t+6
+ for _,q in ipairs(self.queueList) do nextTime=math.max(nextTime,q.t+12) end
+ local sites={}
+ for _,v in pairs(self.sites) do if not v.dead then table.insert(sites,v) end end
+ if self.round>1 then
+  nextTime=math.max(nextTime,self.t+10)
+  self.ammo.berkut+=5+math.floor(self.round/2)
+  self.ammo.sokil+=9+self.round
+  self.ammo.stozhar=(self.ammo.stozhar or 0)+1
+  self.ammo.perel=(self.ammo.perel or 0)+self.round%2
  end
- self.ammo.berkut+=8
- self.ammo.sokil+=10
+ for _,w in ipairs(raid(self.round==1 and 2 or 2+self.round*1.25,nextTime,sites)) do self:queue(w) end
  self:note("НАЛІТ  "..self.round)
 end
 function S.new(m,d)
@@ -43,9 +50,10 @@ function S.new(m,d)
  for i,p in ipairs(pads) do
   local a=m.park and m.park["l"..i] or p
   self.cars[i]={type=assignments[i],loaded=math.min(i>4 and 1 or 4,math.max(0,(m.ammo[S.keys[assignments[i]]] or 0)-(i<=4 and i%2==0 and 4 or 0))),next=0,pos=V(a[1]*.23,0,-a[2]*.23),az=a[3],ready=a[4]~=0,speed=0,heavy=i>4}
+  Drive.new(self.cars[i])
  end
  for _,p in ipairs(m.sites or {}) do
-  local x={hp=m.drive and 1 or 2,site=true,k=p.k,name=p.name,pos=polar(p.az,1900+p.r*6)+V(0,3,0),age=0}
+  local x={hp=2,radius=p.r,az=p.az,site=true,k=p.k,name=p.name,pos=polar(p.az,1900+p.r*6)+V(0,3,0),age=0}
   self.sites[p.k]=x
   table.insert(self.targets,x)
  end
@@ -85,9 +93,9 @@ function S:skip()
 end
 function S:deploy()
  local c=self.cars[self.car]
- if math.abs(c.speed)>1 then self:note("Спочатку зупиніться") return end
- c.ready=not c.ready
- self:note(c.ready and "Розгорнуто" or "Можна їхати")
+ if math.abs(c.speed)>.6 then self:note("Спочатку зупиніться") return end
+ c.want=not c.want c.ready=false
+ self:note(c.want and "Розгортання" or "Складання")
 end
 function S:fire(i,manualCar)
  local x=self.target
@@ -137,7 +145,7 @@ function S:spawn(q)
  local start=origin and origin.pos or polar(w.az,1250+math.sqrt(w.r)*100)
  local dest=D.PLACES[w.to]
  local duration=w.T or ((polar(w.az,w.r*1000)-V(dest.e,0,-dest.n)).Magnitude*1.02/(a.speed or 370))
- local x={k=w.k,name=a.name,to=w.to,age=0,start=start+V(q.offset,0,0),finish=S.locations[w.to],duration=duration,low=low,pos=start,drop=w.blips}
+ local x={radius=w.r,az=w.az,k=w.k,name=a.name,to=w.to,age=0,start=start+V(q.offset,0,0),finish=S.locations[w.to],duration=duration,low=low,pos=start,drop=w.blips}
  table.insert(self.targets,x)
  if not self.target or (self.target.site and #self.shots==0 and self.m.goal~="sites") then self:select(x) end
 end
@@ -162,12 +170,10 @@ function S:step(dt,gas,turn)
    v.reload=nil
   end
  end
- local c=self.cars[self.car]
- if not c.ready then
-  c.speed+=(gas*46-c.speed)*math.min(1,dt*3)
-  c.az+=turn*68*dt
-  local p=c.pos+polar(c.az,c.speed*dt)
-  c.pos=V(math.clamp(p.X,-395,1580),0,math.clamp(p.Z,-1430,470))
+ for i,v in ipairs(self.cars) do
+  if i==self.car or v.dep>0 and v.dep<1 or v.ready~=v.want or v.speed~=0 then
+   Drive.step(v,dt,i==self.car and gas or 0,i==self.car and turn or 0,self.cars)
+  end
  end
  if self.lesson==1 and (self.cars[3].pos-self.goal).Magnitude<self.m.drive.r*.23 and self.cars[3].ready then
   self.lesson=2
@@ -191,7 +197,7 @@ function S:step(dt,gas,turn)
    local h=x.low and (1-f)*48+arc*26 or 4*f*(1-f)*(1+.12*math.sin(2*math.pi*f))*(x.k=="blysk" and 380 or 660)
    if x.drop and f>.5 then
     for j=1,x.drop do
-     table.insert(self.targets,{k="blip",name="Гадюка",start=x.start+polar(j*123,350),finish=x.finish,to=x.to,age=x.age,duration=x.duration,pos=x.pos})
+     table.insert(self.targets,{radius=x.radius,az=x.az,k="blip",name="Гадюка",start=x.start+polar(j*123,350),finish=x.finish,to=x.to,age=x.age,duration=x.duration,pos=x.pos})
     end
     x.drop=nil
    end
@@ -260,6 +266,18 @@ function S:step(dt,gas,turn)
    if self.auto and not x.locked and channels<6 and x.k~="blip" then x.locked=true channels+=1 end
    local optical=self.optical and x==self.target
    local jam=self.jam and math.abs((math.deg(math.atan2(x.pos.X,-x.pos.Z))-self.jam[3]+180)%360-180)<self.jam[4]
+   local angle=x.az or 0
+   local pass=(self.sweep-angle)%360<=dt*125
+   local distance=(x.radius or 1)*1000*(1-x.age/x.duration)
+   if optical or (pass and distance<D.KINDS[x.k].seen*(jam and .25 or 1)) then
+    x.contact=self.t
+    x.echo=x.age/x.duration
+    if not x.history then x.history={} end
+    if pass then
+     table.insert(x.history,x.echo)
+     if #x.history>14 then table.remove(x.history,1) end
+    end
+   end
    local rate=(optical and 1.7 or jam and .22 or 1)/(D.KINDS[x.k].lockT*self.d.lock)
    x.q=math.clamp((x.q or 0)+dt*(x.locked and rate or -.25),0,optical and 1 or jam and .45 or .9)
    if optical then
@@ -283,6 +301,7 @@ function S:step(dt,gas,turn)
    end
   end
  end
+ if self.m.id=="endless" and #self.queueList<2 then self:raid() end
  if self.hp.center<=0 or self.hp.battery<=0 then self.done="Об’єкт втрачено" self.grade="Г" return end
  if self.lesson then
   if self.lesson==2 and air==0 then self.done="Дрон прорвався"
