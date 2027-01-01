@@ -14,14 +14,14 @@ local function face(name)
    local f,amp=0,.94
    local u,z=v.X*1.5/math.max(v.Y,.07),v.Z*1.5/math.max(v.Y,.07)
    for j=1,5 do f+=amp*math.noise(u,z,7.39) u*=2.04 z*=2.04 amp*=.55 end
-   local opacity=math.clamp((f+.015)*4,0,1)*math.clamp(v.Y*12,0,1)
-   local light=math.clamp(.93+f*.08,.6,1)
-   local k=math.clamp(v.Y*1.4,0,1)^.53
+   local opacity=math.clamp((f+.04)*5.2,0,1)*math.clamp(v.Y*10,0,1)
+   local light=math.clamp(.88+f*.14,.55,1)
+   local k=math.clamp(v.Y*1.15,0,1)^.62
    local off=(y*side+x)*4
    local function channel(i,base,top,cloud)
     buffer.writeu8(bytes,off+i,math.clamp((base+(top-base)*k)*(1-opacity)+cloud*light*opacity,0,255))
    end
-   channel(0,190,40,254) channel(1,208,92,248) channel(2,217,147,235)
+   channel(0,156,34,252) channel(1,186,92,253) channel(2,214,168,255)
    buffer.writeu8(bytes,off+3,255)
   end
  end
@@ -82,7 +82,7 @@ function H.render(cam,t,env,quality)
   for _,q in ipairs(H.tiles) do
    q[1].Position=q[2]+V((t*3)%1880,0,0)
    q[1].Color=light
-   q[1].Transparency=quality<2 and 1 or math.clamp(.48-env.cov,.08,.55)
+   q[1].Transparency=quality<2 and 1 or math.clamp(.52-env.cov*.16,.32,.62)
   end
  end
 end

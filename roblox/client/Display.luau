@@ -291,10 +291,26 @@ local control=box(hud,320,668,691,52,slate)
 local ctl={}
 for i=1,6 do ctl[i]=button(control,8+(i-1)*113,7,109,38,"","ctl"..i,14) end
 local reticle=box(center,346,310,1,1)
-for _,i in ipairs({-1,1}) do
- for _,z in ipairs({0,1}) do
-  local r=box(reticle,z==0 and i*76-49 or 0,z==1 and i*48-31 or 0,z==0 and 98 or 1,z==1 and 62 or 1,paper)
-  r.BackgroundTransparency=.25
+local function mark(x,y,w,h)
+ local r=box(reticle,x,y,w,h,paper)
+ r.BackgroundTransparency=.12
+end
+-- Sight from js/ui/overlay.js: broken cross, then corner brackets.
+mark(-118,-1,78,2) mark(40,-1,78,2) mark(-1,-92,2,58) mark(-1,34,2,58)
+local scan=box(center,0,0,691,620)
+scan.BackgroundTransparency=1
+scan.Name="Scan"
+scan.Visible=false
+for y=0,619,4 do
+ local line=box(scan,0,y,691,1,rgb(8,14,18))
+ line.BackgroundTransparency=.94
+end
+for _,sx in ipairs({-1,1}) do
+ for _,sy in ipairs({-1,1}) do
+  local x=sx<0 and -186 or 168
+  local y=sy<0 and -136 or 118
+  mark(x,sy<0 and y or y+16,18,2)
+  mark(sx<0 and x or x+16,y,2,18)
  end
 end
 -- Two 270-degree gauges, gear, distance and indicator lamps from js/ui/dash.js.
@@ -534,6 +550,7 @@ function ui.game(s,cam,mode,big,paused,pad,thermal,zoom,rate)
  if big then labels={"Море","Місто","Позиція","−","+","Закрити"} end
  for i,b in ipairs(ctl) do b.Text=labels[i] style(b,not big and (car and i==5 and c.lamps or not car and (i==4 and thermal or i==5 and s.black or i==6 and s.hold))) end
  reticle.Visible=mode==2 and not big
+ scan.Visible=reticle.Visible
  local v=cam.CFrame.LookVector
  info.Text=car and string.format("%03d°    %d км/год\n%s    ×%d",c.az%360,math.abs(c.speed)*3.6,D.SHOTS[Sim.keys[c.type]].name,c.loaded) or mode==2 and string.format("АЗ  %05.1f°    КМ  %.1f°\nПОЛЕ   %.1f°    ×%d\n%s",math.deg(math.atan2(v.X,-v.Z))%360,math.deg(math.asin(v.Y)),cam.FieldOfView,zoom,thermal and "ІЧ" or "ДЕНЬ") or ""
  dial.Visible=mode==5 and not big

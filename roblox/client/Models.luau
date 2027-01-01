@@ -8,7 +8,7 @@ local function compile(k,str)
  task.wait()
  local mesh=assert(asset:CreateEditableMesh(),"mesh memory budget")
  local nv,nf=buffer.readu32(b,0),buffer.readu32(b,4)
- local verts,colors={},{}
+ local verts,colors,uvs={},{},{}
  local p=8
  local function word()
   local a=buffer.readu16(b,p)
@@ -23,15 +23,19 @@ local function compile(k,str)
  end
  local center=(lo+hi)*.5
  for i=0,nv-1 do verts[i]=mesh:AddVertex(verts[i]-center) end
+ for i=1,nv do uvs[i-1]=mesh:AddUV(Vector2.new(word()/65535,word()/65535)) end
  for j=1,nf do
   local a,d,e,col=word(),word(),word(),word()
   if a~=d and d~=e and a~=e then
    local f=mesh:AddTriangle(verts[a],verts[d],verts[e])
-   if not colors[col] then
-    colors[col]=mesh:AddColor(Color3.fromRGB(math.floor(col/1024)*8+4,math.floor(col/32)%32*8+4,col%32*8+4),1)
+   mesh:SetFaceUVs(f,{uvs[a],uvs[d],uvs[e]})
+   if not k.skinImage then
+    if not colors[col] then
+     colors[col]=mesh:AddColor(Color3.fromRGB(math.floor(col/1024)*8+4,math.floor(col/32)%32*8+4,col%32*8+4),1)
+    end
+    local c=colors[col]
+    mesh:SetFaceColors(f,{c,c,c})
    end
-   local c=colors[col]
-   mesh:SetFaceColors(f,{c,c,c})
   end
  end
  local fixed=assert(asset:CreateEditableMeshAsync(Content.fromObject(mesh),{FixedSize=true}))
@@ -40,13 +44,31 @@ local function compile(k,str)
  local part=asset:CreateMeshPartAsync(Content.fromObject(mesh))
  part.Anchored=true part.CanCollide=false part.CanTouch=false part.CanQuery=false
  part.Color=Color3.new(1,1,1) part.Material=Enum.Material.SmoothPlastic
+ if k.skinImage then part.TextureContent=Content.fromObject(k.skinImage) end
  table.insert(M.resources,mesh)
  return {source=part,center=center}
 end
 local function load(name,node)
  local id=name.."."..node
  if M.cache[id] then return M.cache[id] end
- local k=require(script.Parent.Geometry[name])[node]
+ local pack=require(script.Parent.Geometry[name])
+ local k=pack[node]
+ if pack.skin and not pack.skinImage then
+  local raw=enc:DecompressBuffer(enc:Base64Decode(buffer.fromstring(pack.skin)),Enum.CompressionAlgorithm.Zstd)
+  local side=pack.skinSize or 512
+  local pixels=buffer.create(side*side*4)
+  for i=0,side*side-1 do
+   buffer.writeu8(pixels,i*4,buffer.readu8(raw,i*3))
+   buffer.writeu8(pixels,i*4+1,buffer.readu8(raw,i*3+1))
+   buffer.writeu8(pixels,i*4+2,buffer.readu8(raw,i*3+2))
+   buffer.writeu8(pixels,i*4+3,255)
+  end
+  local im=assert(asset:CreateEditableImage({Size=Vector2.new(side,side)}))
+  im:WritePixelsBuffer(Vector2.zero,im.Size,pixels)
+  pack.skinImage=im
+  table.insert(M.resources,im)
+ end
+ k.skinImage=pack.skinImage
  local pieces={pivot=k.pivot}
  for _,str in ipairs(k.blocks) do
   table.insert(pieces,compile(k,str))

@@ -61,10 +61,19 @@ Path('client/Geometry/City.luau').write_bytes(b'return "'+encoded+b'"\n')
 
 # Eight tiles around the detailed central square, with shared UVs.
 import numpy as np
-heights=np.asarray(Image.open('../assets/terrain/h0.png'),dtype=float)[494:1455:16,584:1545:16]
-heights=np.clip((heights-1000)*.1,0,255).round().astype('u1')
-satellite=Image.open('../assets/terrain/c0.webp').crop((1168,988,3088,2908)).resize((256,256)).convert('RGB')
-atlas=satellite.quantize(colors=64,dither=Image.Dither.NONE)
-raw=heights.tobytes()+bytes(atlas.getpalette()[:192])+atlas.tobytes()
+src=np.asarray(Image.open('../assets/terrain/h0.png'),dtype=float)
+grid,tex=85,512
+ys=np.linspace(494,1454,grid).round().astype(int)
+xs=np.linspace(584,1544,grid).round().astype(int)
+heights=np.clip((src[np.ix_(ys,xs)]-1000)*.1,0,255).round().astype('u1')
+satellite=np.asarray(Image.open('../assets/terrain/c0.webp').crop((1168,988,3088,2908)).resize((tex,tex), Image.Resampling.LANCZOS).convert('RGB'))
+detail=np.asarray(Image.open('../assets/tex/detail_a.webp').convert('L').resize((128,128), Image.Resampling.LANCZOS))
+tile=np.tile(detail,(tex//128+1,tex//128+1))[:tex,:tex].astype(np.float32)
+mod=1+0.30*(tile/max(float(tile.mean()),1)-1)
+sea=(satellite[:,:,2]>satellite[:,:,1]+8)&(satellite[:,:,1]<110)
+painted=satellite.astype(np.float32)
+painted[~sea]*=mod[~sea,None]
+satellite=np.clip(painted,0,255).astype('u1')
+raw=struct.pack('<HH',grid,tex)+heights.tobytes()+satellite.tobytes()
 encoded=base64.b64encode(subprocess.check_output(['zstd','-q','-15','--stream-size='+str(len(raw))],input=raw))
 Path('client/Geometry/Region.luau').write_bytes(b'return "'+encoded+b'"\n')
