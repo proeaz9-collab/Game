@@ -145,4 +145,26 @@ function M.actor(x)
  if k=="perel" then put(m,"strike","perel",R*C(4.125,0,0),1.5,V()) end
  return m
 end
+-- Reuse the loaded meshes. The catalogue must not consume another mesh budget.
+function M.exhibit(i)
+ if i<=2 then
+  local truck=M.vehicle(i==1 and 1 or 5)
+  truck.rack:PivotTo(C(truck.hinge)*A(-1.32,0,0))
+  truck.rack.Parent=truck.body
+  return truck.body
+ elseif i<=5 then
+  local key=({"radar","eos","cmd"})[i-2]
+  local vehicle=group(key)
+  chassis(vehicle,false)
+  put(vehicle,key,"body",R,1.5)
+  if i==3 then put(vehicle,"radar","ant",R,1.5)
+  elseif i==4 then
+   put(vehicle,"eos","yaw",R,1.5)
+   put(vehicle,"eos","pitch",R,1.5)
+  end
+  return vehicle
+ end
+ local key=({"barge","shershen","stryzh","kometa","gadyuka","blysk","blip","berkut","sokil","stozhar","perel"})[i-5]
+ return M.actor({site=i==6,k=key})
+end
 return M

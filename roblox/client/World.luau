@@ -248,8 +248,8 @@ function W.render(s,thermal,inside)
   L.FogEnd=({1900,3000,5200,9200})[W.options[1]]
  end
  cc.Saturation=thermal and -1 or .08
- cc.Contrast=thermal and (s.black and -1 or .6) or .06
- cc.Brightness=thermal and .14 or 0
+ cc.Contrast=thermal and (s.black and .32 or .6) or .06
+ cc.Brightness=thermal and (s.black and .24 or .08) or 0
  dish.CFrame=C(-39,19,94)*A(0,s.t*1.5,0)
  for i,c in ipairs(s.cars) do
   local cf=C(c.pos+V(0,Land.y(c.pos.X,c.pos.Z),0))*A(0,-math.rad(c.az),0)*A(0,0,c.roll)
@@ -294,7 +294,7 @@ function W.render(s,thermal,inside)
    live[x]=true
    if W.loaded and x.provisional and objects[x] then
     objects[x]:Destroy()
-    objects[x]=nil
+    objects[x]=nil x.tint=nil
    end
    local m=objects[x] or item(x)
    local delta=x.pos-(x.prev or x.pos)
@@ -303,7 +303,12 @@ function W.render(s,thermal,inside)
    if x.start then
     local dir=x.dir or V(0,0,-1)
     m:PivotTo(CFrame.lookAt(x.pos,x.pos+dir))
-    m.PrimaryPart.Material=thermal and neon or metal
+    if thermal and not x.tint then
+     local glow=Instance.new("Highlight")
+     glow.DepthMode=Enum.HighlightDepthMode.Occluded glow.OutlineTransparency=1 glow.FillTransparency=.08
+     glow.Adornee=m glow.Parent=m x.tint=glow
+    end
+    if x.tint then x.tint.Enabled=thermal x.tint.FillColor=s.black and Color3.new(0,0,0) or Color3.new(1,1,1) end
    else
     m:PivotTo(C(x.pos-(x.site and V(0,6,0) or V())))
     if not x.site then
@@ -320,6 +325,6 @@ function W.render(s,thermal,inside)
    end
   end
  end
- for x,m in pairs(objects) do if not live[x] then m:Destroy() objects[x]=nil end end
+ for x,m in pairs(objects) do if not live[x] then m:Destroy() objects[x]=nil x.tint=nil end end
 end
 return W

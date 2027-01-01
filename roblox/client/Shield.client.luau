@@ -4,6 +4,7 @@ local D=require(script.Parent.Data)
 local S=require(script.Parent.Simulation)
 local W=require(script.Parent.World)
 local Sound=require(script.Parent.Audio)
+local Map=require(script.Parent.Map)
 local UI=require(script.Parent.Display)
 local V=Vector3.new
 local choices={1,2,1,1}
@@ -97,16 +98,33 @@ local function input(k)
  end
  if k=="restart" then start() return end
  if k=="resume" then
-  if s.done then choices[1]=choices[1]%8+1 start() else paused=false end
+  if s.done then
+   if choices[1]<=8 then choices[1]+=1 choices[3]=1 choices[4]=1 end
+   start()
+  else paused=false end
   return
  end
  if k=="Backspace" or ((paused or s.done) and k=="ButtonB") then
   menu=true menuTime=0 s=S.new(D.MISSIONS[1],difficulty[2]) refresh() return
  end
- if s.done then if k=="Return" or k=="ButtonA" then start() end return end
+ if s.done then
+  if k=="Return" or k=="ButtonA" then input("resume")
+  elseif k=="ButtonX" or k=="R" then start() end
+  return
+ end
  if k=="Space" or k=="ButtonR3" or (paused and k=="ButtonA") then paused=not paused return end
  if k:match("^rate") then rateIndex=arg paused=false return end
  if paused then return end
+ if k=="M" or k=="F10" or k=="DPadDown" then
+  big=not big
+  if big then Map.area(s,0) end
+  return
+ end
+ if big then
+  if k=="ButtonB" then big=false return end
+  if k=="ButtonR1" or k=="ButtonL1" then Map.area(s,(Map.preset+(k=="ButtonL1" and 1 or 0))%3+1) return end
+  if k=="DPadLeft" or k=="DPadRight" then Map.zoom(k=="DPadLeft" and 1.5 or 1/1.5) return end
+ end
  if k:match("^target") or k:match("^dot") then
   local id=k:match("^dot") and UI.dots[arg] or arg
   if s.targets[id] then s:select(s.targets[id]) s.picked=true end
@@ -114,7 +132,7 @@ local function input(k)
  elseif k:match("^car") then s.car=arg s.weapon=s.cars[arg].type view(4) big=false return
  elseif k:match("^ctl") then
   if big then
-   if arg<=3 then UI.range=4-arg+1 elseif arg==6 then big=false else UI.range=math.clamp(UI.range+(arg==4 and 1 or -1),1,4) end
+   if arg<=3 then Map.area(s,arg) elseif arg==6 then big=false else Map.zoom(arg==4 and 1.5 or 1/1.5) end
    return
   elseif mode==4 or mode==5 then
    if arg<=2 then s.car=(s.car+(arg==1 and 4 or 0))%6+1 s.weapon=s.cars[s.car].type return end
@@ -132,7 +150,6 @@ local function input(k)
  local num=({One=1,Two=2,Three=3,Four=4})[k]
  local fn=tonumber(k:match("^F([1-8])$"))
  if fn then big=false view(cameraKeys[fn])
- elseif k=="F10" then big=not big
  elseif k=="Equal" or k=="Minus" then rateIndex=math.clamp(rateIndex+(k=="Equal" and 1 or -1),1,3)
  elseif k=="Q" and (mode==4 or mode==5) then s.car=s.car%6+1 s.weapon=s.cars[s.car].type
  elseif num then s:fire(num)
@@ -142,7 +159,6 @@ local function input(k)
  elseif k=="C" or k=="ButtonY" then s:toggle()
  elseif k=="X" or k=="ButtonX" then view(2) s.picked=true s.hold=true big=false
  elseif k=="Z" or k=="ButtonL2" then zoom=zoom>=8 and 1 or zoom*2
- elseif k=="M" or k=="DPadDown" then big=not big
  elseif k=="G" or k=="ButtonL3" then s.auto=not s.auto
  elseif k=="V" or k=="ButtonB" then
   if mode==4 or mode==5 then view(mode==4 and 5 or 4) else thermal=not thermal end
@@ -153,6 +169,7 @@ local function input(k)
  elseif (k=="Return" and (mode==4 or mode==5)) or k=="F" or k=="ButtonR2" then local own=k=="F" or mode==4 or mode==5 s:fire(own and s.cars[s.car].type or s.weapon,own) end
 end
 UI.dispatch=input
+Map.dispatch=input
 UIS.InputBegan:Connect(function(i,processed)
  if UIS:GetFocusedTextBox() then return end
  local k=i.KeyCode.Name
@@ -168,6 +185,13 @@ UIS.InputEnded:Connect(function(i)
 end)
 UIS.WindowFocusReleased:Connect(function() held={} stick=Vector2.zero look=Vector2.zero end)
 UIS.InputChanged:Connect(function(i)
+ if big and not menu and not paused then
+  if i.UserInputType==Enum.UserInputType.MouseWheel then Map.zoom(i.Position.Z>0 and 1/1.25 or 1.25) return end
+  if i.UserInputType==Enum.UserInputType.MouseMovement then
+   if UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then Map.pan(-i.Delta.X,-i.Delta.Y,true) end
+   return
+  end
+ end
  if i.UserInputType==Enum.UserInputType.MouseWheel then zoom=math.clamp(zoom*(i.Position.Z>0 and 2 or .5),1,16) end
  if i.UserInputType.Name:match("Gamepad") then pad=true end
  local v=Vector2.new(i.Position.X,i.Position.Y)
@@ -249,6 +273,7 @@ Run:BindToRenderStep("Shield",Enum.RenderPriority.Camera.Value+1,function(dt)
  if not cam then return end
  cam.CameraType=Enum.CameraType.Scriptable
  UI.size(cam.ViewportSize)
+ UI.spin(dt,W.loaded)
  dt=math.min(dt,.1)
  elapsed+=dt
  if menu then
@@ -257,13 +282,16 @@ Run:BindToRenderStep("Shield",Enum.RenderPriority.Camera.Value+1,function(dt)
   s.t+=dt
  end
  if not menu and not paused and not s.done then
+  if big then Map.pan(look.X*dt*320,-look.Y*dt*320) else
   yaw-=look.X*dt*2 pitch=math.clamp(pitch+look.Y*dt,-1.1,1.1)
   s.moved+=look.Magnitude*dt*340
+  end
   s.optical=mode==2 and s.hold
   local rate=tips() and 0 or 2^(rateIndex-1)
   local gas=math.clamp(axis("W","S")+stick.Y,-1,1)
   local turn=math.clamp(axis("D","A")+stick.X,-1,1)
-  if mode==10 then
+  if big then gas=0 turn=0
+  elseif mode==10 then
    local delta=CFrame.Angles(pitch,yaw,0):VectorToWorldSpace(V(turn,axis("R","F"),-gas))
    local pt=free+delta*dt*(held.LeftShift and 240 or 60)
    free=V(pt.X,math.max(3,pt.Y),pt.Z)
@@ -310,7 +338,8 @@ Run:BindToRenderStep("Shield",Enum.RenderPriority.Camera.Value+1,function(dt)
  if not menu then
   if s.done and not s.recorded then
    s.recorded=true
-   if not UI.scores[choices[1]] or UI.scores[choices[1]]<s.score then
+   if choices[1]~=10 and (not UI.scores[choices[1]] or UI.scores[choices[1]]<s.score) then
+    s.newBest=true
     UI.scores[choices[1]]=s.score
     records[tostring(choices[1])]={s.score,s.grade or "Г"}
     UI.best[choices[1]]=choices[1]==9 and ("Рекорд "..s.score) or ("Оцінка "..(s.grade or "Г"))

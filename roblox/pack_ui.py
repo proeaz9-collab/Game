@@ -25,3 +25,15 @@ for i,(r,k,ext,step) in enumerate([(20,0,40960,.1),(60,1,163840,.5),(150,2,65536
     img[np.logical_xor(mask,np.roll(mask,1,0))|np.logical_xor(mask,np.roll(mask,1,1))]=[74,93,92]
     img[a[:,None]**2+a**2>1]=[12,20,24]
     emit('Radar'+str(i+1),Image.fromarray(img.astype('uint8')),32)
+
+# Satellite layers for the interactive map. The fourth layer is an airfield crop.
+for level,side in [(2,288),(1,288),(0,384)]:
+    im=Image.open('../assets/terrain/c'+str(level)+'.webp').convert('RGB')
+    emit('Atlas'+str(level),im.resize((side,side)),96)
+    if level==0:
+        crop=np.array(im.crop((1898,1918,2198,2218)).resize((384,384)))
+        site=np.asarray(Image.open('../assets/tex/site.webp').resize((384,384)))
+        crop[site[:,:,0]>105]=[90,93,90]
+        crop[site[:,:,2]>95]=[162,141,104]
+        crop[site[:,:,1]>100]=[216,212,190]
+        emit('Atlas3',Image.fromarray(crop),96)

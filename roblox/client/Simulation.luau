@@ -49,7 +49,7 @@ function S:raid()
  self:note("НАЛІТ  "..self.round)
 end
 function S.new(m,d)
- local self=setmetatable({m=m,d=d,t=0,score=0,total=0,sequence=0,airKills=0,kills=0,hits=0,round=0,hp={},cars={},targets={},shots={},effects={},sites={},queueList={},ammo=table.clone(m.ammo),cool=0,lock=0,car=m.drive and 3 or 1,weapon=2,untilTime=0,auto=false},S)
+ local self=setmetatable({m=m,d=d,t=0,score=0,fired=0,strikes=0,sunk=0,wasted=0,total=0,sequence=0,airKills=0,kills=0,hits=0,round=0,hp={},cars={},targets={},shots={},effects={},sites={},queueList={},ammo=table.clone(m.ammo),cool=0,lock=0,car=m.drive and 3 or 1,weapon=2,untilTime=0,auto=false},S)
  for _,k in ipairs(S.places) do self.hp[k]=100 end
  for i,p in ipairs(pads) do
   local a=m.park and m.park["l"..i] or p
@@ -63,6 +63,7 @@ function S.new(m,d)
  end
  if m.drive then
   self.goal=V(m.drive.e*.23,0,-m.drive.n*.23)
+  self.total=1
   self.lesson=1
  else
   for _,w in ipairs(m.waves) do self:queue(w) end
@@ -134,6 +135,7 @@ function S:fire(i,manualCar)
   s.chance=math.min(.97,w.base*fit*mod*self.d.hit*(.22+.78*x.q))
  else s.chance=math.min(.98,w.hit*self.d.hit) end
  if self.m.tutorial or self.m.drive then s.chance=1 end
+ if x.site then self.strikes+=1 else self.fired+=1 end
  table.insert(self.shots,s)
  self.ammo[key]-=1
  self.cool=1.4
@@ -244,6 +246,7 @@ function S:step(dt,gas,turn)
      if x.site then
       x.hp-=1
       x.dead=x.hp<=0
+      if x.dead then self.sunk+=1 end
       self.score+=x.dead and 700 or 300
       for j=#self.queueList,1,-1 do
        local q=self.queueList[j]
@@ -253,7 +256,7 @@ function S:step(dt,gas,turn)
       end
      else
       x.dead=true
-      if x.k~="blip" then self.airKills+=1 self.score+=math.round(D.KINDS[x.k].points*(2-x.age/x.duration)) end
+      if x.k=="blip" then self.wasted+=1 else self.airKills+=1 self.score+=math.round(D.KINDS[x.k].points*(2-x.age/x.duration)) end
      end
      if x.dead and x.k~="blip" then self.kills+=1 end
      self:blast(x.pos)
@@ -306,6 +309,7 @@ function S:step(dt,gas,turn)
  end
  self.tracking=self.target and self.target.locked or false
  self.lock=self.target and self.target.q or 0
+ if self.auto then self.wasAuto=true end
  if self.auto and self.cool==0 and self.t>=(self.robotAt or 0) then
   self.robotAt=self.t+.4
   for _,x in ipairs(self.targets) do
@@ -340,6 +344,8 @@ function S:step(dt,gas,turn)
   local q=0
   for _,v in pairs(self.hp) do q+=v end
   q/=600
+  self.integrity=q
+  self.win=not dead and q>.55 and left==0 and self.done~="Дрон прорвався"
   local k=self.total>0 and self.airKills/self.total or 1
   self.score=math.max(0,self.score+math.round(q*400))
   self.grade=q>.985 and k>.98 and "А+" or q>.92 and k>.79 and "А" or q>.8 and k>.49 and "Б" or q>.55 and "В" or "Г"

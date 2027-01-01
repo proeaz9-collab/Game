@@ -4,6 +4,7 @@ local Guide=require(script.Parent.Guide)
 local art=require(script.Parent.Artwork)
 local ui={options={3,4,3,2,2},best={},scores={},range=3}
 local gui=Instance.new("ScreenGui")
+gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 gui.Name="ShieldHUD" gui.IgnoreGuiInset=true gui.ResetOnSpawn=false gui.DisplayOrder=10
 gui.Parent=game.Players.LocalPlayer:WaitForChild("PlayerGui")
 local rgb,o=Color3.fromRGB,UDim2.fromOffset
@@ -110,7 +111,7 @@ local function fit(t,msg,w,sz)
  t.TextSize=math.clamp(math.floor(w*1.85/math.max(1,utf8.len(msg))),11,sz)
 end
 function ui.menu(m,values,row,idx)
- home.Visible=true ui.hud.Visible=false ui.pause.Visible=false
+ home.Visible=true ui.hud.Visible=false ui.pause.Visible=false ui.results.Visible=false
  editor.Visible=idx==10
  for i,r in ipairs(rows) do
   r[1].BackgroundTransparency=i==idx and 0 or .9 r[1].BackgroundColor3=i==idx and paper or ink
@@ -138,7 +139,7 @@ function ui.menu(m,values,row,idx)
  facts[3].Text=#sites>0 and table.concat(sites,", ") or "—"
  facts[4].Text=(idx~=10 and values[3]~="Час за сценарієм") and values[3] or weather(m.env)
 end
-local overlay=box(base,0,0,1280,720,ink) overlay.BackgroundTransparency=.22 overlay.Visible=false overlay.ZIndex=8
+local overlay=box(base,0,0,1280,720,ink) overlay.BackgroundTransparency=.22 overlay.Visible=false overlay.Active=true
 local page=box(overlay,302,93,676,534,slate)
 local heading=txt(page,26,17,625,48,"",32,paper,true)
 local body=txt(page,26,82,624,330,"",20)
@@ -152,7 +153,38 @@ local entries=table.clone(Guide.park)
 for _,k in ipairs({"shershen","stryzh","kometa","gadyuka","blysk","blip"}) do table.insert(entries,D.KINDS[k]) end
 for _,k in ipairs(Sim.keys) do table.insert(entries,D.SHOTS[k]) end
 local options={{"Якість графіки","Низька","Середня","Висока","Ультра"},{"Гучність","0 %","25 %","50 %","75 %","100 %"},{"Чутливість миші","50 %","75 %","100 %","125 %","150 %"},{"Підписи цілей","Вимкнено","Увімкнено"},{"Тремтіння камери","Вимкнено","Увімкнено"}}
+local Models=require(script.Parent.Models)
+local viewport=obj("ViewportFrame",page,26,77,624,194,ink)
+viewport.Ambient=rgb(215,224,230)
+viewport.LightColor=rgb(255,238,210)
+viewport.LightDirection=Vector3.new(-.4,-1,-.5)
+local camera=Instance.new("Camera",viewport)
+camera.FieldOfView=26 viewport.CurrentCamera=camera
+local sample,focus,distance,selected,angle
+local function clearSample()
+ if sample then sample:Destroy() sample=nil end
+ selected=nil
+end
+function ui.spin(dt,ready)
+ if not overlay.Visible or not viewport.Visible or not ready or not selected then return end
+ if not sample then
+  sample=Models.exhibit(selected)
+  if not sample then return end
+  sample.Parent=viewport
+  local frame,size=sample:GetBoundingBox()
+  focus=frame.Position
+  distance=math.max(size.Y*1.15,size.Magnitude*.39)*2.7
+  angle=1.03
+ end
+ angle+=dt*.29
+ camera.CFrame=CFrame.lookAt(focus+Vector3.new(math.sin(angle),.29,math.cos(angle))*distance,focus)
+end
 function ui.dialog(id,index,step)
+ clearSample()
+ viewport.Visible=id==2
+ body.Position=o(26,id==2 and 284 or 82)
+ body.Size=o(624,id==2 and 162 or 330)
+ body.TextSize=id==2 and 17 or 20
  overlay.Visible=id~=nil
  if not id then return end
  heading.Text=nav[id].Text
@@ -164,8 +196,9 @@ function ui.dialog(id,index,step)
  end
  if id==2 then
   local j=(index-1)%#entries+1
+  selected=j
   local e=entries[j]
-  body.Text=string.format("%02d / %02d    %s\n\n%s\n\n%s",j,#entries,e.cls or "Техніка",e.name,e.info or "")
+  body.Text=string.format("%02d / %02d     %s     •     %s\n\n%s",j,#entries,e.name,e.cls or "Техніка",e.info or "")
  elseif id==4 then
   body.Text="F1  ОЕС      F2  Техніка      F3  Місто      F4  Ракета\nF5  Ціль      F6  Вільна      F7  Кіно      F8  Машина\n\nN / R1   Наступна ціль       X / □   Навести ОЕС\nC / △   Супровід     1–4 / R2   Пуск     ← →   Вибір ракети\nWASD / лівий стік   Рух       E / ✕   Розгорнути\nT / ↑   Машина     V / ○   Кабіна або тепловізор\nQ / L1   Камера     M / ↓   Мапа     G / L3   Авторозрахунок\nКоліщатко / L2   Зум      Пробіл / R3   Пауза\nBackspace / ○ на паузі   Меню\n\nУ меню клавіша Tab або L1 відкриває додаткові сторінки."
  elseif id==5 then
@@ -283,7 +316,8 @@ local step=txt(tutorial,15,80,282,31,"",14,line)
 local skip=button(tutorial,354,78,192,33,"Пропустити навчання","K",15)
 style(skip,true)
 local full=box(center,0,0,691,620,ink)
-local bigMap=obj("ImageLabel",full,55,20,580,580)
+local Map=require(script.Parent.Map)
+Map.init(full,scale)
 local pause=box(base,363,208,554,300,slate)
 ui.pause=pause
 local result=txt(pause,0,22,554,55,"",32,paper,true,mid)
@@ -291,11 +325,66 @@ local details=txt(pause,0,87,554,46,"",18,dim,false,mid)
 local resume=button(pause,25,159,504,49,"Продовжити","resume",18) style(resume,true)
 button(pause,25,221,236,45,"Почати спочатку","restart",17)
 button(pause,270,221,259,45,"До головного меню","Backspace",17)
+local shade=box(base,0,0,1280,720,rgb(5,11,15))
+shade.BackgroundTransparency=.43 shade.Active=true shade.Visible=false ui.results=shade
+local card=box(shade,391,47,498,626,slate)
+Instance.new("UICorner",card).CornerRadius=UDim.new(0,9)
+local grade=txt(card,26,12,446,80,"",75,paper,true)
+local heading=txt(card,26,92,450,40,"",29,paper,true)
+local summary=txt(card,26,132,450,44,"",16,dim)
+summary.TextWrapped=true
+local totals,health={},{}
+for i=1,7 do
+ local y=185+(i-1)*25
+ totals[i]={txt(card,26,y,286,25,"",17,dim),txt(card,308,y,164,25,"",17,paper,false,right)}
+end
+box(card,26,369,446,1,line)
+for i,k in ipairs({"center","port","power","oil","field","battery"}) do
+ local y=380+(i-1)*26
+ txt(card,26,y,180,26,D.PLACES[k].name,16)
+ local meter=box(box(card,206,y+10,196,6,line),0,0,196,6,green)
+ health[k]={meter,txt(card,405,y,67,26,"",16,paper,false,right)}
+end
+local backBtn=button(card,26,559,109,45,"До меню","Backspace",16)
+local again=button(card,144,559,109,45,"Ще раз","restart",16)
+local nextBtn=button(card,262,559,210,45,"Наступна місія","resume",16)
+style(nextBtn,true)
+local function report(s,pad)
+ local endless=s.m.id=="endless"
+ local nextMission=not endless and s.m.id~="custom"
+ local n=#(s.m.sites or {})
+ local left=s.m.goal=="sites" and n-s.sunk or 0
+ grade.Text=endless and tostring(s.score) or s.grade
+ heading.Text=endless and "Вахту завершено" or s.done=="Дрон прорвався" and s.done or s.win and (s.m.goal=="sites" and "Платформи на дні" or math.round(s.integrity*100)>98 and "Небо втримано" or "Місто вистояло") or left>0 and s.integrity>.55 and "Платформи ще стріляють" or "Оборону прорвано"
+ local difficulty=({["Легко"]="легко",["Нормально"]="нормально",["Складно"]="складно"})[s.d.name] or s.d.name
+ summary.Text=endless and ("Витримано нальотів: "..s.round..(s.newBest and ". Це новий рекорд" or ". Рекорд: "..(ui.scores[9] or 0))) or s.m.name..", складність «"..difficulty.."»"..(s.wasAuto and ", працював авторозрахунок" or "")
+ local stats={{"Знищено цілей",s.airKills.." з "..(endless and s.airKills+s.hits or s.total)},{"Прорвалося",s.hits},{"Випущено ракет",s.fired}}
+ if n>0 then
+  table.insert(stats,{"Потоплено платформ",s.sunk..(endless and "" or " з "..n)})
+  table.insert(stats,{"Ударних пусків",s.strikes})
+ end
+ table.insert(stats,{"Збито хибних міток",s.wasted})
+ table.insert(stats,{"Очки",s.score})
+ for i,row in ipairs(totals) do
+  local value=stats[i]
+  row[1].Text=value and value[1] or "" row[2].Text=value and tostring(value[2]) or ""
+ end
+ for k,row in pairs(health) do
+  local hp=math.round(s.hp[k])
+  row[1].Size=o(hp*1.96,6) row[1].BackgroundColor3=hp>60 and green or hp>0 and orange or red
+  row[2].Text=hp.." %"
+ end
+ backBtn.Text=pad and "○  До меню" or "До меню"
+ again.Text=(pad and (nextMission and "□  " or "✕  ") or "").."Ще раз"
+ again.Size=o(nextMission and 109 or 328,45)
+ style(again,not nextMission)
+ nextBtn.Visible=nextMission
+ nextBtn.Text=(pad and "✕  " or "")..(s.m.id=="storm" and "Нескінченна вахта" or "Наступна місія")
+end
 local function plot(s,big)
  local range=({20,60,150,300})[ui.range]
  if ui.drawn~=ui.range then
   art(disc,"Radar"..ui.range) disc.Visible=true
-  art(bigMap,"Radar"..ui.range) bigMap.Visible=true
   ui.drawn=ui.range
  end
  local used=0
@@ -306,14 +395,13 @@ local function plot(s,big)
  end
  local function dot(x,z,col,str,id)
   if x*x+z*z>range*range then return end
-  for n=1,big and 2 or 1 do
+  do
    used+=1
    local b=markerPool[used]
    if not b then
     b=txt(disc,0,0,32,27,"",18,paper,true,mid,"dot"..used)
     b.AnchorPoint=Vector2.new(.5,.5) markerPool[used]=b
    end
-   b.Parent=n==1 and disc or bigMap
    b.Position=UDim2.fromScale(.5+x/(2*range),.5+z/(2*range))
    b.TextColor3=col b.Text=str b.Visible=true ui.dots[used]=id
   end
@@ -346,7 +434,9 @@ end
 ui.dots={}
 function ui.game(s,cam,mode,big,paused,pad,thermal,zoom,rate)
  home.Visible=false hud.Visible=mode~=11 or big or paused or s.done~=nil full.Visible=big
- pause.Visible=paused or s.done~=nil
+ shade.Visible=s.done~=nil
+ pause.Visible=paused and not s.done
+ if shade.Visible then report(s,pad) end
  if pause.Visible then
   result.Text=s.done and (s.done.."   "..(s.grade or "")) or "Пауза"
   details.Text=string.format("Знищено  %d     •     Пропущено  %d     •     %d очок",s.kills,s.hits,s.score)
@@ -442,6 +532,7 @@ function ui.game(s,cam,mode,big,paused,pad,thermal,zoom,rate)
   step.Text=j.." з "..#lesson.."     •     K / R1 + L1"
   tutorial.Position=o(65,s.lesson==1 and 316 or 386)
  end
+ if big then Map.draw(s,pad) end
  plot(s,big)
 end
 return ui
