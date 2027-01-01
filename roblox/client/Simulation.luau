@@ -99,6 +99,7 @@ end
 function S:deploy()
  local c=self.cars[self.car]
  if math.abs(c.speed)>.6 then self:note("Спочатку зупиніться") return end
+ if not c.want and c.dep==0 and Drive.level(c)>.55 then self:note("Тут завеликий нахил, пошукайте рівніше місце") return end
  c.want=not c.want c.ready=false
  self:note(c.want and "Розгортання" or "Складання")
 end

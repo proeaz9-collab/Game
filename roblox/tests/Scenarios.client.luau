@@ -2,6 +2,18 @@
 local S=require(script.Parent.Simulation)
 local D=require(script.Parent.Data)
 math.randomseed(35)
+local Drive=require(script.Parent.Drive)
+for chassis,rows in ipairs(require(script.Parent.Driving)) do
+ local car={pos=Vector3.zero,az=0,speed=0,ready=false,heavy=chassis==2}
+ Drive.new(car)
+ for i,row in ipairs(rows) do
+  for j=1,row[1] do Drive.step(car,1/120,row[2],row[3],{car}) end
+  local distance=(car.pos/.23-Vector3.new(row[4],0,-row[5])).Magnitude
+  local heading=math.abs((car.az-row[6]+180)%360-180)
+  assert(distance<.01 and heading<.01 and math.abs(car.speed-row[7])<.01 and car.gear==row[8] and math.abs(car.rpm-row[9])<1,"Drive "..chassis.." / "..i)
+ end
+end
+print("DRIVING PASS",16)
 for _,m in ipairs(D.MISSIONS) do
  local s=S.new(m,D.DIFFICULTY.normal)
  if m.drive then
@@ -10,11 +22,11 @@ for _,m in ipairs(D.MISSIONS) do
   local delta=s.goal-c.pos
   c.az=math.deg(math.atan2(delta.X,-delta.Z))
   for i=1,12000 do
-   if (s.goal-c.pos).Magnitude<=c.speed*c.speed/5.8*.23+.2 then break end
+   if (s.goal-c.pos).Magnitude<=c.speed*c.speed/12*.23+.2 then break end
    s:step(.01,1,0)
   end
-  for i=1,900 do s:step(.01,0,0) end
-  assert(c.speed==0 and c.gear>=1)
+  for i=1,900 do s:step(.01,c.speed>1 and -1 or 0,0) end
+  assert(math.abs(c.speed)<.02 and c.gear>=1)
   s:deploy()
   for i=1,100 do s:step(.1,0,0) end
   assert(s.lesson==2,"drive failed")

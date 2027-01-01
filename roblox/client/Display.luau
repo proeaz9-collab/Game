@@ -297,10 +297,46 @@ for _,i in ipairs({-1,1}) do
   r.BackgroundTransparency=.25
  end
 end
-local dial=box(center,134,523,424,76,rgb(7,11,13))
-local speed=txt(dial,15,4,196,42,"",25,paper,true)
-local gear=txt(dial,212,4,191,42,"",17,blue,false,right)
-local rev=box(box(dial,14,51,395,7,line),0,0,1,7,blue)
+-- Two 270-degree gauges, gear, distance and indicator lamps from js/ui/dash.js.
+local dial=box(center,89,437,513,178,rgb(7,11,13))
+Instance.new("UICorner",dial).CornerRadius=UDim.new(0,9)
+local function gauge(cx,maximum,count,unit)
+ local function point(i,d)
+  local a=135+270*i/count
+  return cx+math.cos(math.rad(a))*d,88+math.sin(math.rad(a))*d,a
+ end
+ for i=0,count do
+  local major=i%(count/5)==0
+  local x,y,a=point(i,major and 71 or 74)
+  local mark=box(dial,x,y,major and 13 or 7,major and 3 or 2,maximum==25 and i>=22 and red or major and paper or dim)
+  mark.AnchorPoint=Vector2.new(.5,.5) mark.Rotation=a
+  if major then
+   local px,py=point(i,54)
+   txt(dial,px-17,py-10,34,20,tostring(math.round(i*maximum/count)),15,paper,false,mid)
+  end
+ end
+ txt(dial,cx-55,126,110,23,unit,14,dim,false,mid)
+ local needle=box(dial,cx,88,70,3,rgb(240,105,63))
+ needle.AnchorPoint=Vector2.new(.5,.5)
+ local hub=box(dial,cx-6,82,12,12,line)
+ Instance.new("UICorner",hub).CornerRadius=UDim.new(1,0)
+ return function(value)
+  local x,y,a=point(math.clamp(value/maximum,0,1.03)*count,26)
+  needle.Position=o(x,y) needle.Rotation=a
+ end
+end
+local speed=gauge(89,100,20,"км/год")
+local rpm=gauge(424,25,25,"× 100 об/хв")
+local gear=txt(dial,190,5,133,51,"",42,paper,true,mid)
+local odo=txt(dial,185,55,143,23,"",16,dim,false,mid)
+local readout=txt(dial,170,80,173,24,"",16,blue,true,mid)
+local lights={}
+for i,label in ipairs({"ФАРИ","ОПОРИ","РАМА","ГАЛЬМА"}) do
+ local field=txt(dial,186+72*((i-1)%2),110+29*math.floor((i-1)/2),68,25,label,13,paper,true,mid)
+ field.BackgroundTransparency=0
+ Instance.new("UICorner",field).CornerRadius=UDim.new(0,4)
+ lights[i]=field
+end
 local info=txt(center,14,515,270,83,"",16)
 info.TextStrokeTransparency=.35
 local title=txt(center,14,6,660,30,"",17,paper,false,mid)
@@ -503,10 +539,18 @@ function ui.game(s,cam,mode,big,paused,pad,thermal,zoom,rate)
  dial.Visible=mode==5 and not big
  if dial.Visible then
   info.Text=""
-  speed.Text=string.format("%02d км/год    %s",math.abs(c.speed)*3.6,c.dep>0 and "P" or c.gear<0 and "R" or "D"..c.gear)
-  gear.Text=string.format("%d об/хв    •    %03d°",c.rpm,c.az%360)
-  rev.Size=o(395*c.rpm/2400,7)
+  speed(math.abs(c.speed)*3.6)
+  rpm(c.rpm/100)
+  gear.Text=c.dep>0 and "P" or c.gear<0 and "R" or "D"..c.gear
+  odo.Text=string.format("%.1f км",c.odo/1000)
+  readout.Text=string.format("%d км/год   •   %03d°",math.round(math.abs(c.speed)*3.6),math.round(c.az)%360)
+  for i,field in ipairs(lights) do
+   local on=({c.lamps,c.dep>0,c.dep>.26,c.brake>.3})[i]
+   field.TextColor3=on and ink or dim
+   field.BackgroundColor3=on and (i==1 and green or i==4 and red or orange) or slate
+  end
  end
+ cue.Position=o(20,dial.Visible and 370 or 458)
  title.Text=s.untilTime>s.t and s.msg or ""
  help.Text=pad and "R1 ціль   □ ОЕС   △ супровід   R2 пуск\nL1 вид   ↑ машина   ↓ мапа   R3 пауза" or "N ціль   X ОЕС   C супровід   1–4 пуск\nT машина   E розгорнути   H до хвилі"
  local point=x and x.pos
@@ -530,7 +574,7 @@ function ui.game(s,cam,mode,big,paused,pad,thermal,zoom,rate)
   local j=s.tip or 1
   instruction.Text=lesson[j] or ""
   step.Text=j.." з "..#lesson.."     •     K / R1 + L1"
-  tutorial.Position=o(65,s.lesson==1 and 316 or 386)
+  tutorial.Position=o(65,dial.Visible and 40 or s.lesson==1 and 316 or 386)
  end
  if big then Map.draw(s,pad) end
  plot(s,big)

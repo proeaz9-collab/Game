@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp -r default.project.json client server "$tmp"
-cp tests/Reference.luau tests/Scenarios.client.luau "$tmp/client/"
+cp tests/Driving.luau tests/Reference.luau tests/Scenarios.client.luau "$tmp/client/"
 cd "$tmp"
 "${RUSTUDIO:-rustudio}" --build Test.rbxl default.project.json
 "${RUSTUDIO:-rustudio}" Test.rbxl --play-only --no-render --fixed-dt 1/30 --screenshot check.png --shots 2 --log report.log

@@ -252,7 +252,10 @@ function W.render(s,thermal,inside)
  cc.Brightness=thermal and (s.black and .24 or .08) or 0
  dish.CFrame=C(-39,19,94)*A(0,s.t*1.5,0)
  for i,c in ipairs(s.cars) do
-  local cf=C(c.pos+V(0,Land.y(c.pos.X,c.pos.Z),0))*A(0,-math.rad(c.az),0)*A(0,0,c.roll)
+  local level=A(0,-math.rad(c.az),0)
+  local flat=math.clamp(c.dep/.28,0,1)
+  flat=flat*flat*(3-2*flat)
+  local cf=C(c.pos+V(0,Land.y(c.pos.X,c.pos.Z)+((c.lift or 0)*(1-flat)+.015*flat)*1.5,0))*(c.pose or level):Lerp(level,flat)
   c.cf=cf
   headlights[i].CFrame=cf*C(0,1.8,c.heavy and -11 or -8.6)
   headlights[i].SpotLight.Enabled=c.lamps==true
@@ -274,19 +277,40 @@ function W.render(s,thermal,inside)
     if not v.wheels then
      v.wheels={}
      for _,part in ipairs(v.body:GetChildren()) do
-      if part.Name=="truck.wheel" then table.insert(v.wheels,{part,cf:ToObjectSpace(part.CFrame)}) end
+      if part.Name=="truck.wheel" then
+       local offset=cf:ToObjectSpace(part.CFrame)
+       local dist,index=math.huge,1
+       for j,w in ipairs(c.wheels) do
+        local d=(offset.Position-V(w.z,c.kind.R,-w.x)*1.5).Magnitude
+        if d<dist then dist=d index=j end
+       end
+       table.insert(v.wheels,{part,offset,index})
+      end
      end
     end
     for _,wheel in ipairs(v.wheels) do
      local offset=wheel[2]
-     wheel[1].CFrame=cf*C(offset.Position)*A(-c.angle,offset.Z<0 and -c.steer or 0,0)*offset.Rotation
+     local state=c.wheels[wheel[3]]
+     wheel[1].CFrame=cf*C(offset.Position+V(0,state.lift*1.5,0))*A(0,-state.st,0)*A(-state.spin,0,0)*offset.Rotation
     end
    end
   end
  end
  if W.cab then
   local c=s.cars[s.car]
-  W.cab:PivotTo(inside and c.cf*C(0,0,c.heavy and -2.4 or 0) or C(0,-200,0))
+  local origin=inside and c.cf*C(0,0,c.heavy and -2.4 or 0) or C(0,-200,0)
+  W.cab:PivotTo(origin)
+  if inside then
+   if not W.steering then
+    W.steering={}
+    local center=C(-.93,2.85,-6.57)
+    for _,part in ipairs(W.cab:GetChildren()) do
+     if part.Name=="cabin.steer" then table.insert(W.steering,{part,(origin*center):ToObjectSpace(part.CFrame)}) end
+    end
+   end
+   local rot=CFrame.fromAxisAngle(V(0,.84,.54).Unit,-c.steer*8)
+   for _,w in ipairs(W.steering) do w[1].CFrame=origin*C(-.93,2.85,-6.57)*rot*w[2] end
+  end
  end
  local live={}
  for _,list in ipairs({s.targets,s.shots,s.effects}) do
