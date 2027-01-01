@@ -1,0 +1,183 @@
+local Sim=require(script.Parent.Simulation)
+local L=game:GetService("Lighting")
+local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+local rgb=Color3.fromRGB
+local dark,olive,green,steel,glass,light,amber=rgb(31,37,38),rgb(89,98,65),rgb(61,76,55),rgb(157,163,150),rgb(33,62,78),rgb(236,232,205),rgb(255,162,62)
+local metal,neon=Enum.Material.Metal,Enum.Material.Neon
+local W={}
+local folder=Instance.new("Folder",workspace)
+folder.Name="Coast"
+local function part(root,size,cf,color,mat,shape)
+ local p=Instance.new("Part")
+ p.Anchored=true p.CanCollide=false p.CanTouch=false p.CanQuery=false
+ p.Size=size p.CFrame=cf p.Color=color p.Material=mat or Enum.Material.SmoothPlastic
+ if shape then p.Shape=shape end
+ p.Parent=root
+ return p
+end
+local function box(x,y,z,w,h,d,color,mat)
+ return part(folder,V(w,h,d),C(x,y,z),color,mat)
+end
+local function model(name)
+ local m=Instance.new("Model",folder) m.Name=name return m
+end
+local function truck(heavy)
+ local m=model(heavy and "Віз" or "Щит")
+ local function b(x,y,z,w,h,d,col,mat)
+  return part(m,V(w,h,d),C(x,y,z),col,mat or metal)
+ end
+ m.PrimaryPart=b(0,1.8,0,4.6,1.1,15,green)
+ b(0,2.1,-6,4.8,2.8,3.8,olive)
+ b(0,3.46,-6,4.95,.25,4,green)
+ b(0,2.75,-7.94,4.25,1,.12,glass)
+ b(0,2.75,-8.04,.13,1,.1,olive)
+ b(0,1.55,-7.96,2.6,.85,.12,dark)
+ for j=1,4 do b(0,1.12+j*.18,-8.04,2.6,.07,.09,steel) end
+ b(0,.95,-8,5,.32,.4,green)
+ b(0,2.94,-3,4.4,1.4,1.8,green)
+ for _,i in ipairs({-1,1}) do
+  b(i*1.91,1.5,-8,.66,.38,.12,light,neon)
+  b(i*2.43,2.72,-6,.12,.97,2.6,glass)
+  b(i*2.8,2.85,-7.5,.3,.62,.24,dark)
+  b(i*2.42,2.33,1,.22,.2,13,olive)
+  b(i*1.95,1.65,7.56,.62,.25,.14,rgb(228,63,38),neon)
+  for _,z in ipairs({-5.9,-2.88,3.2,6}) do
+   part(m,V(1,2.38,2.38),C(i*2.08,1.2,z),dark,Enum.Material.Rubber,Enum.PartType.Cylinder)
+   part(m,V(.22,1.25,1.25),C(i*2.59,1.2,z),olive,metal,Enum.PartType.Cylinder)
+  end
+ end
+ b(-2,5,-2,.08,4,.08,dark)
+ local rack=model("Rack")
+ rack.PrimaryPart=part(rack,V(4,.42,10),C(),green,metal)
+ for i=1,(heavy and 2 or 4) do
+  local x=heavy and (i-1.5)*2 or ((i-1)%2-.5)*1.8
+  local y=heavy and 1.25 or (.98+math.floor((i-1)/2)*1.64)
+  local r=heavy and 1.98 or 1.54
+  for _,j in ipairs({0,-4.9,4.9,-2.8,2.8}) do
+   local width=j==0 and r or r+.12
+   part(rack,V(j==0 and 10 or .3,width,width),C(x,y,j)*A(0,math.pi/2,0),j==0 and olive or green,metal,Enum.PartType.Cylinder)
+  end
+ end
+ return {body=m,rack=rack}
+end
+local rng=Random.new(77)
+local function rand(a,b) return rng:NextNumber(a,b) end
+box(0,-8,0,12000,9,12000,rgb(43,108,135),Enum.Material.Glass)
+box(600,-3,0,2040,6,3000,rgb(120,133,75),Enum.Material.Grass)
+box(-423,-2,0,28,2,3000,rgb(203,180,132),Enum.Material.Sand)
+box(600,-2,1500,2040,2,32,rgb(203,180,132),Enum.Material.Sand)
+for i=1,240 do
+ box(rand(-3200,-440),-3.45,rand(-3000,1600),rand(1,6),.04,rand(9,80),rgb(100,160,179))
+end
+for i=1,115 do
+ local x,z=rand(-340,1520),rand(-1400,1100)
+ if z< -85 or z>310 or x>120 or x< -190 then
+  box(x,.04,z,rand(26,95),.1,rand(45,152),i%2==0 and rgb(113,122,68) or rgb(140,145,81),Enum.Material.Grass)
+  box(x,4,z,1.4,8,1.4,rgb(82,67,45))
+  part(folder,V(8,13,8),C(x,11,z),i%2==1 and green or olive,Enum.Material.Grass,Enum.PartType.Ball)
+ end
+end
+box(47,.11,-135,40,.2,470,rgb(75,81,81),Enum.Material.Concrete)
+for i=-18,5 do
+ box(47,.23,i*18,1,.05,9,light)
+ for _,side in ipairs({-1,1}) do box(47+side*19,.3,i*18,.6,.4,.6,amber,neon) end
+end
+for _,p in ipairs({{47,46},{-44,177}}) do
+ box(p[1],.07,p[2],350,.12,14,rgb(162,145,105),Enum.Material.Ground)
+end
+local road=V(-93,0,132)
+part(folder,V(14,.12,road.Magnitude),CFrame.lookAt(V(2,.1,111),V(-44,.1,177)),rgb(162,145,105),Enum.Material.Ground)
+for i=1,125 do
+ local x,z=rand(425,1240),rand(-1260,-680)
+ local h=rand(12,84)
+ box(x,h/2,z,29,h,32,i%2==0 and steel or rgb(181,160,136),Enum.Material.Concrete)
+ box(x,h,z,30,2,33,dark)
+ box(x,h*.7,z+16.1,22,2,.1,amber,neon)
+end
+for i=1,8 do
+ box(-164,5,i*39-70,32,10,20,green,metal)
+ box(-164,10,i*39-70,34,1,22,steel,metal)
+ box(-147.9,4,i*39-70,.2,8,13,dark)
+end
+box(-39,9,94,2,18,2,dark,metal)
+local dish=box(-39,19,94,17,7,1,green,metal)
+local cars={}
+for i=1,6 do cars[i]=truck(i>4) end
+local cc=Instance.new("ColorCorrectionEffect",L)
+local clouds=Instance.new("Clouds",workspace.Terrain)
+L.Brightness=2.3 L.GlobalShadows=true L.OutdoorAmbient=rgb(132,143,158)
+L.FogStart=1500 L.FogEnd=5200
+local goal=part(folder,V(.25,11,11),C(0,-30,0),rgb(65,255,192),neon,Enum.PartType.Cylinder)
+goal.Transparency=.33
+local objects={}
+local function item(x)
+ local m=model(x.name or "Flight")
+ if x.site then
+  m.PrimaryPart=part(m,V(43,8,86),C(),dark,metal)
+  part(m,V(38,3,80),C(0,5,0),steel,metal)
+  part(m,V(23,19,21),C(0,15,-24),green,metal)
+  for i=-1,1 do part(m,V(7,26,7),C(i*10,18,11),olive,metal) end
+ elseif x.start then
+  local col=x.target and light or rgb(160,166,161)
+  m.PrimaryPart=part(m,V(1.1,1.1,8),C(),col,metal)
+  part(m,V(.74,.74,1.7),C(0,0,-4.75),dark,metal)
+  part(m,V(x.low and 9 or 3,.18,1.8),C(0,0,2.2),col,metal)
+  part(m,V(.18,2,1.6),C(0,.55,2.5),green)
+  if x.target or not x.low then
+   part(m,V(.9,.9,4),C(0,0,5.8),amber,neon)
+   local smoke=Instance.new("Smoke",m.PrimaryPart)
+   smoke.Size=3 smoke.Opacity=.45 smoke.RiseVelocity=2
+  end
+ else
+  m.PrimaryPart=part(m,V(1,1,1),C(),amber,neon,Enum.PartType.Ball)
+ end
+ objects[x]=m
+ return m
+end
+function W.weather(env)
+ L.ClockTime=env.hour
+ L.Ambient=rgb(98,105,122)
+ L.OutdoorAmbient=(env.hour>18 or env.hour<6) and rgb(120,132,154) or rgb(158,165,168)
+ clouds.Cover=env.cov
+ L.FogColor=env.hour<5 and rgb(45,57,79) or rgb(195,206,209)
+end
+function W.render(s,thermal)
+ goal.CFrame=C(s.lesson==1 and (s.goal+V(0,.4,0)) or V(0,-30,0))*A(0,0,math.pi/2)
+ cc.Saturation=thermal and -1 or .08
+ cc.Contrast=thermal and .6 or .06
+ cc.Brightness=thermal and .14 or 0
+ dish.CFrame=C(-39,19,94)*A(0,s.t*1.5,0)
+ for i,c in ipairs(s.cars) do
+  local cf=C(c.pos)*A(0,-math.rad(c.az),0)
+  c.cf=cf
+  local v=cars[i]
+  if v.last~=cf or v.r~=c.ready then
+   v.body:PivotTo(cf*C(0,1.8,0))
+   v.rack:PivotTo(cf*C(0,3,7)*A(c.ready and 1.13 or 0,0,0)*C(0,0,-5))
+   v.last=cf v.r=c.ready
+  end
+ end
+ local live={}
+ for _,list in ipairs({s.targets,s.shots,s.effects}) do
+  for _,x in ipairs(list) do
+   live[x]=true
+   local m=objects[x] or item(x)
+   local delta=x.pos-(x.prev or x.pos)
+   if delta.Magnitude>.001 then x.dir=delta.Unit end
+   x.prev=x.pos
+   if x.start then
+    local dir=x.dir or V(0,0,-1)
+    m:PivotTo(CFrame.lookAt(x.pos,x.pos+dir))
+    m.PrimaryPart.Material=thermal and neon or metal
+   else
+    m:PivotTo(C(x.pos))
+    if not x.site then
+     m.PrimaryPart.Size=V(1,1,1)*(1+52*x.age)
+     m.PrimaryPart.Transparency=x.age
+    end
+   end
+  end
+ end
+ for x,m in pairs(objects) do if not live[x] then m:Destroy() objects[x]=nil end end
+end
+return W
