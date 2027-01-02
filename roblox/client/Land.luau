@@ -3,114 +3,111 @@ local E=game:GetService("EncodingService")
 local A=game:GetService("AssetService")
 local V,U=Vector3.new,Vector2.new
 local L={}
-local function height(i,j)
- local h=buffer.readu8(L.raw,j*41+i)
- if h==0 then return -5 end
- return math.max(-3,(h-5)*.23)
+local AIR,CX,CZ=1472,184,-230
+local function decode(name)
+ return E:DecompressBuffer(E:Base64Decode(buffer.fromstring(require(script.Parent.Geometry[name]))),Enum.CompressionAlgorithm.Zstd)
 end
-local function regionalHeight(b,i,j)
- local h=buffer.readu8(b,j*61+i)
- if h==0 then return -5 end
- return (h-5)*.23
+local function sample(raw,grid,offset,u,v)
+ if u<0 or v<0 or u>1 or v>1 then return nil end
+ local x,z=u*(grid-1),v*(grid-1)
+ local i,j=math.min(grid-2,math.floor(x)),math.min(grid-2,math.floor(z))
+ local fu,fv=x-i,z-j
+ local function h(dx,dz)
+  local n=buffer.readu8(raw,offset+(j+dz)*grid+i+dx)
+  if n==0 then return -5 end
+  return math.max(-3,(n-5)*.23)
+ end
+ if fu+fv<1 then return h(0,0)*(1-fu-fv)+h(1,0)*fu+h(0,1)*fv end
+ return h(1,1)*(fu+fv-1)+h(1,0)*(1-fv)+h(0,1)*(1-fu)
+end
+local function airUV(x,z)
+ return (x-(CX-AIR/2))/AIR,(z-(CZ-AIR/2))/AIR
+end
+local function regionUV(x,z)
+ local span=AIR*3
+ return (x-(CX-span/2))/span,(z-(CZ-span/2))/span
 end
 function L.y(x,z)
  if not L.active then return 0 end
- local a,b=(x+552)/36.8,(z+966)/36.8
- if a<0 or a>=40 or b<0 or b>=40 then
-  if not L.region then return 0 end
-  a,b=10+a/4,10+b/4
-  if a<0 or a>=30 or b<0 or b>=30 then return 0 end
-  local i,j=math.floor(a),math.floor(b)
-  local u,v=a-i,b-j
-  local function h(dx,dz) return regionalHeight(L.region,2*(i+dx),2*(j+dz)) end
-  if u+v<1 then return h(0,0)*(1-u-v)+h(1,0)*u+h(0,1)*v end
-  return h(1,1)*(u+v-1)+h(1,0)*(1-v)+h(0,1)*(1-u)
- end
- local i,j=math.floor(a),math.floor(b)
- local u,v=a-i,b-j
- local h=height(i,j)
- if u+v<1 then return h*(1-u-v)+height(i+1,j)*u+height(i,j+1)*v end
- return height(i+1,j+1)*(u+v-1)+height(i+1,j)*(1-v)+height(i,j+1)*(1-u)
+ local u,v=airUV(x,z)
+ local h=sample(L.raw,L.grid,4,u,v)
+ if h then return h end
+ if not L.region then return 0 end
+ u,v=regionUV(x,z)
+ return sample(L.region,L.regionGrid,4,u,v) or 0
 end
-function L.load(parent)
- local b=E:DecompressBuffer(E:Base64Decode(buffer.fromstring(require(script.Parent.Geometry.Coast))),Enum.CompressionAlgorithm.Zstd)
- L.raw=b
- local pixels=buffer.create(512*512*4)
- local colors={}
- for i=0,95 do
-  local k=1681+3*i
-  colors[i]=buffer.readu8(b,k)+256*buffer.readu8(b,k+1)+65536*buffer.readu8(b,k+2)+4278190080
+local function paint(raw,grid,tex)
+ local pixels=buffer.create(tex*tex*4)
+ local src=4+grid*grid
+ for i=0,tex*tex-1 do
+  local k=src+i*3
+  buffer.writeu8(pixels,i*4,buffer.readu8(raw,k))
+  buffer.writeu8(pixels,i*4+1,buffer.readu8(raw,k+1))
+  buffer.writeu8(pixels,i*4+2,buffer.readu8(raw,k+2))
+  buffer.writeu8(pixels,i*4+3,255)
  end
- for i=0,512*512-1 do buffer.writeu32(pixels,4*i,colors[buffer.readu8(b,1969+i)]) end
- local im=assert(A:CreateEditableImage({Size=U(512,512)}))
- im:WritePixelsBuffer(U(),U(512,512),pixels)
+ local im=assert(A:CreateEditableImage({Size=U(tex,tex)}))
+ im:WritePixelsBuffer(U(),U(tex,tex),pixels)
+ return im
+end
+local function surface(parent,name,raw,grid,offset,u0,v0,u1,v1,steps,cx,cz,span,image,atlas)
  local mesh=assert(A:CreateEditableMesh())
  local vertices,uv={},{}
  local function tri(a,b,c)
-  local face=mesh:AddTriangle(vertices[a],vertices[b],vertices[c])
-  mesh:SetFaceUVs(face,{uv[a],uv[b],uv[c]})
+  mesh:SetFaceUVs(mesh:AddTriangle(vertices[a],vertices[b],vertices[c]),{uv[a],uv[b],uv[c]})
  end
- for j=0,40 do
-  for i=0,40 do
-   local n=j*41+i
-   vertices[n]=mesh:AddVertex(V((i-20)*36.8,height(i,j),(j-20)*36.8))
-   uv[n]=mesh:AddUV(U(i/40,j/40))
-   if i>0 and j>0 then tri(n-42,n-1,n-41) tri(n-1,n,n-41) end
+ for j=0,steps do
+  for i=0,steps do
+   local n=j*(steps+1)+i
+   local lu,lv=i/steps,j/steps
+   local u,v=u0+(u1-u0)*lu,v0+(v1-v0)*lv
+   vertices[n]=mesh:AddVertex(V((lu-0.5)*span,sample(raw,grid,offset,u,v) or -5,(lv-0.5)*span))
+   uv[n]=mesh:AddUV(atlas and U(u,v) or U(lu,lv))
+   if i>0 and j>0 then
+    local w=steps+1
+    tri(n-w-1,n-1,n-w)
+    tri(n-1,n,n-w)
+   end
   end
  end
  local fixed=A:CreateEditableMeshAsync(Content.fromObject(mesh),{FixedSize=true})
  if fixed then mesh:Destroy() mesh=fixed end
- local surface=A:CreateMeshPartAsync(Content.fromObject(mesh))
- surface.Anchored=true surface.CanCollide=false surface.CanQuery=false
- surface.TextureContent=Content.fromObject(im)
- surface.Color=Color3.new(1,1,1)
- surface.CFrame=CFrame.new(184,0,-230)
- surface.Name="Airfield"
- surface.Parent=parent
- L.mesh=mesh L.image=im L.active=true
+ local part=A:CreateMeshPartAsync(Content.fromObject(mesh))
+ part.Anchored=true part.CanCollide=false part.CanQuery=false
+ part.TextureContent=Content.fromObject(image)
+ part.Color=Color3.new(1,1,1)
+ part.Material=Enum.Material.SmoothPlastic
+ part.CFrame=CFrame.new(cx,0,cz)
+ part.Name=name
+ part.Parent=parent
+ return mesh,part
+end
+function L.load(parent)
+ local b=decode("Coast")
+ L.raw=b
+ L.grid=buffer.readu16(b,0)
+ local tex=buffer.readu16(b,2)
+ local im=paint(b,L.grid,tex)
+ L.mesh=surface(parent,"Airfield",b,L.grid,4,0,0,1,1,L.grid-1,CX,CZ,AIR,im,false)
+ L.image=im
+ L.active=true
 end
 function L.expand(parent)
- local b=E:DecompressBuffer(E:Base64Decode(buffer.fromstring(require(script.Parent.Geometry.Region))),Enum.CompressionAlgorithm.Zstd)
- local pixels=buffer.create(256*256*4)
- local colors={}
- for i=0,63 do
-  local k=3721+3*i
-  colors[i]=buffer.readu8(b,k)+256*buffer.readu8(b,k+1)+65536*buffer.readu8(b,k+2)+4278190080
- end
- for i=0,256*256-1 do buffer.writeu32(pixels,4*i,colors[buffer.readu8(b,3913+i)]) end
- local im=assert(A:CreateEditableImage({Size=U(256,256)}))
- im:WritePixelsBuffer(U(),U(256,256),pixels)
+ local b=decode("Region")
+ L.region=b
+ L.regionGrid=buffer.readu16(b,0)
+ local tex=buffer.readu16(b,2)
+ local im=paint(b,L.regionGrid,tex)
  local tiles={}
  L.ring={image=im,tiles=tiles}
+ local steps=16
  for z=-1,1 do
   for x=-1,1 do
    if z==0 and x==0 then continue end
-   local mesh=assert(A:CreateEditableMesh())
-   local v,uv={},{}
-   local function tri(i,j,k)
-    mesh:SetFaceUVs(mesh:AddTriangle(v[i],v[j],v[k]),{uv[i],uv[j],uv[k]})
-   end
-   for j=0,10 do
-    for i=0,10 do
-     local n=j*11+i
-     local a,c=2*i+(x+1)*20,2*j+(z+1)*20
-     v[n]=mesh:AddVertex(V((i-5)*147.2,regionalHeight(b,a,c),(j-5)*147.2))
-     uv[n]=mesh:AddUV(U(a/60,c/60))
-     if i>0 and j>0 then tri(n-12,n-1,n-11) tri(n-1,n,n-11) end
-    end
-   end
-   local fixed=assert(A:CreateEditableMeshAsync(Content.fromObject(mesh),{FixedSize=true}))
-   mesh:Destroy()
-   local surface=A:CreateMeshPartAsync(Content.fromObject(fixed))
-   surface.Anchored=true surface.CanCollide=false surface.CanQuery=false
-   surface.TextureContent=Content.fromObject(im)
-   surface.Color=Color3.new(1,1,1)
-   surface.CFrame=CFrame.new(184+x*1472,0,-230+z*1472)
-   surface.Name="CoastTile"
-   table.insert(tiles,{mesh=fixed,part=surface})
+   local u0,v0=(x+1)/3,(z+1)/3
+   local mesh,part=surface(parent,"CoastTile",b,L.regionGrid,4,u0,v0,u0+1/3,v0+1/3,steps,CX+x*AIR,CZ+z*AIR,AIR,im,true)
+   table.insert(tiles,{mesh=mesh,part=part})
   end
  end
- L.region=b
- for _,tile in ipairs(tiles) do tile.part.Parent=parent end
 end
 return L

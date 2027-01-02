@@ -78,12 +78,18 @@ box(600,-2,1500,2040,2,32,rgb(203,180,132),Enum.Material.Sand)
 for i=1,240 do
  box(rand(-3200,-600),-3.45,rand(-3000,1600),rand(.8,2),.04,rand(6,44),rgb(66,128,149))
 end
-for i=1,115 do
- local x,z=rand(-340,1520),rand(-1400,1100)
+local trees=Instance.new("Folder",folder)
+trees.Name="Trees"
+for i=1,220 do
+ local x,z=rand(-900,2100),rand(-1800,1600)
  if z< -85 or z>310 or x>120 or x< -190 then
-  box(x,.04,z,rand(26,95),.1,rand(45,152),i%2==0 and rgb(113,122,68) or rgb(140,145,81),Enum.Material.Grass)
-  box(x,4,z,1.4,8,1.4,rgb(82,67,45))
-  part(folder,V(8,13,8),C(x,11,z),i%2==1 and green or olive,Enum.Material.Grass,Enum.PartType.Ball)
+  local tree=Instance.new("Model",trees)
+  tree.Name="Tree"
+  local trunk=part(tree,V(1.6,9,1.6),C(x,4.5,z),rgb(82,67,45),Enum.Material.Wood)
+  local crown=part(tree,V(11,9,11),C(x,11,z),i%2==1 and rgb(54,86,48) or rgb(68,96,52),Enum.Material.Grass,Enum.PartType.Ball)
+  part(tree,V(7,6,7),C(x+2.2,13.2,z-1.4),rgb(62,92,50),Enum.Material.Grass,Enum.PartType.Ball)
+  tree.PrimaryPart=trunk
+  crown.Name="Crown"
  end
 end
 box(47,.11,-135,40,.2,470,rgb(75,81,81),Enum.Material.Concrete)
@@ -103,7 +109,71 @@ local function city()
  local buildings=buffer.readu16(data,0)
  local group=Instance.new("Folder",folder)
  group.Name="City"
- local walls={rgb(173,156,133),rgb(180,176,162),rgb(131,136,132),rgb(162,148,131),rgb(166,161,141)}
+ local walls={rgb(204,196,178),rgb(201,178,135),rgb(189,145,89),rgb(163,97,66),rgb(191,148,128),rgb(145,143,138),rgb(133,158,171),rgb(145,161,125),rgb(97,48,33)}
+ local roofs={rgb(122,48,32),rgb(138,68,40),rgb(92,94,96),rgb(48,68,52),rgb(46,58,82),rgb(148,142,132)}
+ local facade
+ do
+  local ok,im=pcall(function()
+   local side=128
+   local image=game:GetService("AssetService"):CreateEditableImage({Size=Vector2.new(side,side)})
+   local bytes=buffer.create(side*side*4)
+   for y=0,side-1 do
+    for x=0,side-1 do
+     local col,row=x%32,y%32
+     local window=col>=6 and col<=25 and row>=6 and row<=24
+     local frame=window and (col<=8 or col>=23 or row<=8 or row>=22 or col==15 or col==16)
+     local k=(y*side+x)*4
+     local r,g,b=206,198,184
+     if window then r,g,b=frame and 176 or 36,frame and 174 or 48,frame and 166 or 58 end
+     if row<2 or row>29 then r,g,b=r*.78,g*.78,b*.78 end
+     buffer.writeu8(bytes,k,r) buffer.writeu8(bytes,k+1,g) buffer.writeu8(bytes,k+2,b) buffer.writeu8(bytes,k+3,255)
+    end
+   end
+   image:WritePixelsBuffer(Vector2.zero,image.Size,bytes)
+   return image
+  end)
+  if ok then facade=im else warn("Facade fallback",im) end
+ end
+ local function clad(body,seed)
+  if not facade then return end
+  local ok,err=pcall(function()
+   for _,face in ipairs({Enum.NormalId.Front,Enum.NormalId.Back,Enum.NormalId.Left,Enum.NormalId.Right}) do
+    local tex=Instance.new("Texture")
+    tex.Face=face
+    tex.ColorMapContent=Content.fromObject(facade)
+    tex.StudsPerTileU=11.6
+    tex.StudsPerTileV=12.4
+    tex.Color3=walls[seed%9+1]
+    tex.Parent=body
+   end
+  end)
+  if not ok then facade=nil warn("Facade fallback",err) end
+ end
+ local function pitch(cf,w,d,h,color)
+  local rise=math.min(3.4,math.min(w,d)*.28)
+  local long,short=math.max(w,d),math.min(w,d)
+  local along=w>=d
+  local span=math.sqrt((short*.5)^2+rise*rise)
+  local tilt=math.atan2(rise,short*.5)
+  for _,side in ipairs({-1,1}) do
+   local slab
+   if along then
+    slab=part(group,V(long+.4,.22,span),cf*C(0,h+rise*.5,side*short*.25)*A(side*tilt,0,0),color,Enum.Material.Slate)
+   else
+    slab=part(group,V(span,.22,long+.4),cf*C(side*short*.25,h+rise*.5,0)*A(0,0,-side*tilt),color,Enum.Material.Slate)
+   end
+   slab.Name="Roof"
+  end
+  for _,side in ipairs({-1,1}) do
+   local hip
+   if along then
+    hip=part(group,V(span,.22,short*.72),cf*C(side*long*.28,h+rise*.42,0)*A(0,0,-side*tilt),color,Enum.Material.Slate)
+   else
+    hip=part(group,V(short*.72,.22,span),cf*C(0,h+rise*.42,side*long*.28)*A(side*tilt,0,0),color,Enum.Material.Slate)
+   end
+   hip.Name="Roof"
+  end
+ end
  for i=0,(buffer.len(data)-2)/13-1 do
   local b=2+i*13
   local x,z=buffer.readi16(data,b)*.0575,buffer.readi16(data,b+2)*.0575
@@ -114,9 +184,15 @@ local function city()
   if y> -3.5 then
    local cf=C(x,y,z)*A(0,angle,0)
    if i<buildings then
-    part(group,V(w,h+1,d),cf*C(0,h/2-.5,0),walls[seed%5+1],Enum.Material.Concrete)
-    if i<290 then
-     part(group,V(w+.12,.18,d+.12),cf*C(0,h,0),seed%3==0 and rgb(134,89,69) or rgb(95,98,91))
+    local wall=walls[seed%9+1]
+    local glass=h>22 and seed%3==0
+    local body=part(group,V(w,h+1,d),cf*C(0,h/2-.5,0),glass and rgb(46,78,96) or wall,glass and Enum.Material.Glass or Enum.Material.Concrete)
+    if glass then body.Transparency=.18 else clad(body,seed) end
+    if h<16 and math.min(w,d)>4 then
+     pitch(cf,w,d,h,roofs[seed%6+1])
+    else
+     part(group,V(w+.4,.28,d+.4),cf*C(0,h+.05,0),glass and rgb(58,64,70) or roofs[seed%6+1],Enum.Material.Slate)
+     if h>16 then part(group,V(w*.55,1.1,d*.55),cf*C(0,h+.7,0),glass and rgb(52,70,82) or wall,Enum.Material.Concrete) end
     end
    else
     local a,c=(cf*C(-w/2,0,0)).Position,(cf*C(w/2,0,0)).Position
@@ -155,7 +231,6 @@ task.spawn(function()
   print("MDL1 ready",#M.resources)
   Land.load(folder)
   print("Coast ready")
-  task.spawn(function() local built,reason=pcall(Horizon.load,folder) if not built then warn("Sky fallback",reason) else print("Sky ready") end end)
   plain:Destroy() strip:Destroy()
   for _,p in ipairs(flat) do p:Destroy() end
   local extended,why=pcall(Land.expand,folder)
@@ -165,10 +240,18 @@ task.spawn(function()
   box(200,-3,-1233,1440,6,534,rgb(120,133,75),Enum.Material.Grass)
   box(200,-3,1003,1440,6,994,rgb(120,133,75),Enum.Material.Grass)
   else print("Region ready",#Land.ring.tiles) end
+  task.spawn(function() local built,reason=pcall(Horizon.load,folder) if not built then warn("Sky fallback",reason) else print("Sky ready") end end)
   for _,child in ipairs(folder:GetChildren()) do
    if child:IsA("BasePart") and child.Name=="Part" and child.Position.Y>=1 and child.Size.X<90 then
     local dy=Land.y(child.Position.X,child.Position.Z)
     if dy<=-3.5 then child:Destroy() else child.Position+=V(0,dy,0) end
+   end
+  end
+  for _,tree in ipairs(trees:GetChildren()) do
+   local root=tree.PrimaryPart
+   if root then
+    local dy=Land.y(root.Position.X,root.Position.Z)
+    if dy<=-3.5 then tree:Destroy() else tree:PivotTo(tree:GetPivot()+V(0,dy,0)) end
    end
   end
  end)
@@ -185,8 +268,13 @@ for i=1,6 do
 end
 local cc=Instance.new("ColorCorrectionEffect",L)
 local clouds=Instance.new("Clouds",workspace.Terrain)
-L.Brightness=2.3 L.GlobalShadows=true L.OutdoorAmbient=rgb(132,143,158)
-L.FogStart=1500 L.FogEnd=5200
+clouds.Density=.72 clouds.Cover=.48
+local atmosphere=Instance.new("Atmosphere",L)
+atmosphere.Density=.12 atmosphere.Offset=.18 atmosphere.Haze=.08 atmosphere.Glare=.04
+atmosphere.Color=rgb(168,196,222) atmosphere.Decay=rgb(78,118,158)
+L.Brightness=2.05 L.GlobalShadows=true L.OutdoorAmbient=rgb(118,132,146)
+L.FogStart=3200 L.FogEnd=11000
+L.EnvironmentDiffuseScale=.7 L.EnvironmentSpecularScale=.4
 local goal=part(folder,V(.25,11,11),C(0,-30,0),rgb(65,255,192),neon,Enum.PartType.Cylinder)
 goal.Transparency=.33
 local objects={}
@@ -231,7 +319,7 @@ function W.weather(env)
  W.env=env
  L.ClockTime=env.hour
  L.Ambient=rgb(98,105,122)
- L.OutdoorAmbient=(env.hour>18 or env.hour<6) and rgb(120,132,154) or rgb(158,165,168)
+ L.OutdoorAmbient=(env.hour>18 or env.hour<6) and rgb(108,120,142) or rgb(132,142,148)
  clouds.Cover=env.cov
  L.FogColor=env.hour<5 and rgb(45,57,79) or rgb(195,206,209)
 end
